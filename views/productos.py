@@ -65,13 +65,13 @@ def _categorias(productos: List[Dict[str, Any]]) -> List[str]:
 
 def _unidades(productos: List[Dict[str, Any]]) -> List[str]:
     """Unidades existentes y opciones comunes, sin duplicados por escritura."""
-    comunes = ["Unidad", "Botella", "kg", "L", "Caja"]
+    comunes = ["Unidad", "kg", "L"]
     unicas = {_normalizar(valor): valor for valor in comunes}
     equivalencias = {
         "unidades": "Unidad", "un": "Unidad",
-        "botellas": "Botella", "kilogramo": "kg", "kilogramos": "kg",
+        "kilogramo": "kg", "kilogramos": "kg",
         "kilo": "kg", "kilos": "kg", "litro": "L", "litros": "L",
-        "lt": "L", "lts": "L", "cajas": "Caja",
+        "lt": "L", "lts": "L",
     }
     for fila in productos:
         valor = " ".join(str(fila.get("unidad_medida") or "").split())
