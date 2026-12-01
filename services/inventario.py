@@ -181,8 +181,8 @@ class InventarioService:
         """Valida y registra un movimiento con el factor de stock indicado.
 
         Para movimientos que descuentan stock se valida antes de insertar y se
-        vuelve a comprobar después: si otro usuario registró una salida al
-        mismo tiempo y el stock quedó negativo, el movimiento se revierte.
+        vuelve a comprobar la base de datos mediante un trigger atómico antes
+        de insertar, evitando salidas simultáneas con stock insuficiente.
         """
         self._validar_movimiento_base(data)
         tipo_mov = self.tipos_mov_repo.get_by_id("id_tipo_movimiento", data["id_tipo_movimiento"])
@@ -199,11 +199,9 @@ class InventarioService:
 
         self._resolver_id_fecha(data)
         data["fecha_hora_registro"] = marca_tiempo()
-        creado = self.movimientos_repo.create(data)
-
-        if controlar_stock:
-            self._verificar_tras_registro(data, creado, descripcion)
-        return creado
+        # Supabase bloquea la pareja producto/área y valida stock dentro del
+        # INSERT. No se intenta borrar un movimiento ya confirmado.
+        return self.movimientos_repo.create(data)
 
     def _exigir_stock(self, data: Dict, cantidad: float, descripcion: str) -> None:
         stock_actual = self.calcular_stock_actual(data["id_producto"], data["id_area"])
@@ -212,20 +210,6 @@ class InventarioService:
                 f"Stock insuficiente para {descripcion}. "
                 f"Actual: {stock_actual:g}, Solicitado: {cantidad:g}"
             )
-
-    def _verificar_tras_registro(self, data: Dict, creado: Dict, descripcion: str) -> None:
-        """Revierte el movimiento si un registro simultáneo dejó stock negativo."""
-        stock_final = self.calcular_stock_actual(data["id_producto"], data["id_area"])
-        if stock_final >= 0:
-            return
-        id_movimiento = (creado or {}).get("id_hecho_inventario")
-        if id_movimiento is not None:
-            self.movimientos_repo.delete("id_hecho_inventario", id_movimiento)
-        raise NegativeStockError(
-            f"Stock insuficiente para {descripcion}: otro usuario registró un "
-            "movimiento del mismo producto al mismo tiempo. Revisa el stock e "
-            "inténtalo nuevamente."
-        )
 
     def registrar_entrada(self, data: Dict) -> Dict:
         """Register product entry (purchase)."""
