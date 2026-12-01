@@ -52,10 +52,15 @@ def _orden(fila: Dict[str, Any]) -> tuple:
 
 
 def _categorias(productos: List[Dict[str, Any]]) -> List[str]:
-    return sorted(
-        {_categoria(fila) for fila in productos},
-        key=lambda valor: (valor.casefold(), valor),
-    )
+    """Opciones únicas; diferencias de tildes/capitalización no duplican."""
+    unicas: Dict[str, str] = {}
+    for fila in productos:
+        valor = _categoria(fila)
+        if valor == SIN_CATEGORIA:
+            continue
+        clave = _normalizar(valor)
+        unicas.setdefault(clave, valor.title() if valor == valor.lower() else valor)
+    return sorted(unicas.values(), key=_normalizar)
 
 
 def filtrar_productos(
@@ -101,7 +106,7 @@ def _metricas(productos: List[Dict[str, Any]]) -> None:
     total = len(productos)
     activos = sum(1 for fila in productos if fila.get("activo"))
     inactivos = total - activos
-    categorias = len({_categoria(fila) for fila in productos} - {SIN_CATEGORIA})
+    categorias = len({_normalizar(_categoria(fila)) for fila in productos} - {_normalizar(SIN_CATEGORIA)})
 
     metric_grid(
         [
@@ -187,13 +192,29 @@ def _formulario_producto(
                 key=f"{clave}_nombre",
                 help="Obligatorio, entre 2 y 150 caracteres.",
             )
-            categoria = st.text_input(
-                "Categoría",
-                value=str(producto.get("categoria") or "") if producto else "",
-                max_chars=100,
-                key=f"{clave}_categoria",
-                help="Opcional. Se usa para filtrar y agrupar.",
+            existentes = _categorias(listar_productos_admin(usuario=usuario))
+            anterior = str(producto.get("categoria") or "").strip() if producto else ""
+            opciones = ["Sin categoría"] + existentes + ["+ Crear nueva categoría"]
+            valor_inicial = next(
+                (op for op in existentes if _normalizar(op) == _normalizar(anterior)),
+                "Sin categoría" if not anterior else "+ Crear nueva categoría",
             )
+            seleccion = st.selectbox(
+                "Categoría",
+                opciones,
+                index=opciones.index(valor_inicial),
+                key=f"{clave}_categoria_opcion",
+                help="Selecciona una existente para evitar categorías duplicadas.",
+            )
+            if seleccion == "+ Crear nueva categoría":
+                categoria = st.text_input(
+                    "Nombre de nueva categoría",
+                    value=anterior if valor_inicial == "+ Crear nueva categoría" else "",
+                    max_chars=100,
+                    key=f"{clave}_categoria_nueva",
+                )
+            else:
+                categoria = "" if seleccion == "Sin categoría" else seleccion
             unidad = st.text_input(
                 "Unidad de medida",
                 value=str(producto.get("unidad_medida") or "") if producto else "",
