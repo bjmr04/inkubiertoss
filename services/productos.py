@@ -174,12 +174,10 @@ class ProductosService:
         clave = _clave_categoria(texto)
         equivalencias = {
             "unidad": "Unidad", "unidades": "Unidad", "un": "Unidad",
-            "botella": "Botella", "botellas": "Botella",
             "kg": "kg", "kilo": "kg", "kilos": "kg",
             "kilogramo": "kg", "kilogramos": "kg",
             "l": "L", "lt": "L", "lts": "L",
             "litro": "L", "litros": "L",
-            "caja": "Caja", "cajas": "Caja",
         }
         if clave in equivalencias:
             return equivalencias[clave]
