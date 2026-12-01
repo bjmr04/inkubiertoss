@@ -63,6 +63,25 @@ def _categorias(productos: List[Dict[str, Any]]) -> List[str]:
     return sorted(unicas.values(), key=_normalizar)
 
 
+def _unidades(productos: List[Dict[str, Any]]) -> List[str]:
+    """Unidades existentes y opciones comunes, sin duplicados por escritura."""
+    comunes = ["Unidad", "Botella", "kg", "L", "Caja"]
+    unicas = {_normalizar(valor): valor for valor in comunes}
+    equivalencias = {
+        "unidades": "Unidad", "un": "Unidad",
+        "botellas": "Botella", "kilogramo": "kg", "kilogramos": "kg",
+        "kilo": "kg", "kilos": "kg", "litro": "L", "litros": "L",
+        "lt": "L", "lts": "L", "cajas": "Caja",
+    }
+    for fila in productos:
+        valor = " ".join(str(fila.get("unidad_medida") or "").split())
+        if not valor:
+            continue
+        canonica = equivalencias.get(_normalizar(valor), valor)
+        unicas.setdefault(_normalizar(canonica), canonica)
+    return sorted(unicas.values(), key=_normalizar)
+
+
 def filtrar_productos(
     productos: List[Dict[str, Any]],
     *,
@@ -215,13 +234,29 @@ def _formulario_producto(
                 )
             else:
                 categoria = "" if seleccion == "Sin categoría" else seleccion
-            unidad = st.text_input(
-                "Unidad de medida",
-                value=str(producto.get("unidad_medida") or "") if producto else "",
-                max_chars=50,
-                key=f"{clave}_unidad",
-                help="Obligatoria. Ejemplos: UN, KG, LT, CAJA.",
+            unidades = _unidades(listar_productos_admin(usuario=usuario))
+            unidad_anterior = str(producto.get("unidad_medida") or "").strip() if producto else ""
+            opciones_unidad = unidades + ["+ Crear nueva unidad"]
+            unidad_inicial = next(
+                (op for op in unidades if _normalizar(op) == _normalizar(unidad_anterior)),
+                "+ Crear nueva unidad" if unidad_anterior else "Unidad",
             )
+            seleccion_unidad = st.selectbox(
+                "Unidad de medida",
+                opciones_unidad,
+                index=opciones_unidad.index(unidad_inicial),
+                key=f"{clave}_unidad_opcion",
+                help="Selecciona una unidad existente o crea una nueva. No se convierten cantidades automáticamente.",
+            )
+            if seleccion_unidad == "+ Crear nueva unidad":
+                unidad = st.text_input(
+                    "Nombre de nueva unidad",
+                    value=unidad_anterior if unidad_inicial == "+ Crear nueva unidad" else "",
+                    max_chars=50,
+                    key=f"{clave}_unidad_nueva",
+                )
+            else:
+                unidad = seleccion_unidad
         with col_derecha:
             costo = st.number_input(
                 "Costo base (CLP)",
