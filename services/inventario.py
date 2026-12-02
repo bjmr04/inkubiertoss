@@ -75,7 +75,12 @@ class InventarioService:
         if data.get("id_fecha"):
             return data["id_fecha"]
 
-        hoy = hoy_chile()
+        from datetime import date, datetime
+        declarada = data.get("fecha_hora_movimiento")
+        try:
+            hoy = datetime.fromisoformat(str(declarada)).date() if declarada else hoy_chile()
+        except (ValueError, TypeError) as exc:
+            raise ValidationError("Fecha y hora del movimiento inválidas") from exc
         fecha = self.fechas_repo.get_all({"fecha": str(hoy)})
         if fecha:
             data["id_fecha"] = fecha[0]["id_fecha"]
@@ -185,6 +190,12 @@ class InventarioService:
         de insertar, evitando salidas simultáneas con stock insuficiente.
         """
         self._validar_movimiento_base(data)
+        if data.get("fecha_hora_movimiento"):
+            from datetime import datetime
+            try:
+                datetime.fromisoformat(str(data["fecha_hora_movimiento"]))
+            except (ValueError, TypeError) as exc:
+                raise ValidationError("Fecha y hora del movimiento inválidas") from exc
         tipo_mov = self.tipos_mov_repo.get_by_id("id_tipo_movimiento", data["id_tipo_movimiento"])
         if tipo_mov.get("factor_stock") != factor_esperado:
             signo = "+1" if factor_esperado > 0 else "-1"
