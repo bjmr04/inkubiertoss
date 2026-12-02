@@ -219,7 +219,7 @@ def _render_registro(
 
     clasificacion = nombre_tipo.strip().casefold()
     if clasificacion == "salida":
-        st.caption("Costo: consumo de insumos. Se considera costo de la jornada comercial correspondiente, sin atribuirlo automáticamente a un artista.")
+        st.caption("Costo: consumo de insumos. Se asigna a la fecha del movimiento; no se atribuye automáticamente a un artista. La hora de registro no determina la jornada comercial.")
     elif clasificacion == "merma":
         st.info("La merma se registrará como pérdida de inventario independiente. No se sumará al costo de la jornada ni a la rentabilidad del artista.")
     elif clasificacion.startswith("ajuste"):
