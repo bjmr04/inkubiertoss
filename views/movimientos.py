@@ -8,16 +8,16 @@ su área; el administrador puede elegir cualquier área.
 """
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import timedelta, datetime
 from html import escape
 from typing import Any, Dict, List
 
 import streamlit as st
 
-from core.tiempo import hoy_chile
+from core.tiempo import hoy_chile, ahora_chile
 from core.utils import formatear_rut
 from core.exceptions import AuthorizationError
-from data.catalogos import area_id, listar_areas, listar_tipos_movimiento
+from data.catalogos import area_id, listar_areas, listar_tipos_movimiento, listar_proveedores
 from data.errors import ErrorDatos
 from data.inventario import stock_actual
 from data.movimientos import historial_movimientos, registrar_movimiento
@@ -185,7 +185,7 @@ def _render_registro(
     id_producto = int(producto.get("id_producto"))
     unidad = str(producto.get("unidad_medida") or "").strip()
 
-    col_cantidad, col_costo, col_fecha = st.columns([1, 1, 1.2])
+    col_cantidad, col_costo = st.columns(2)
     with col_cantidad:
         cantidad = st.number_input(
             "Cantidad",
@@ -209,13 +209,28 @@ def _render_registro(
                 "queda guardado en el movimiento."
             ),
         )
+    col_fecha, col_hora = st.columns(2)
     with col_fecha:
-        st.text_input(
-            "Fecha del movimiento",
-            value=fmt_fecha_larga(hoy_chile()),
-            disabled=True,
-            key="mov_fecha",
+        fecha_movimiento = st.date_input(
+            "Fecha real del movimiento", value=hoy_chile(),
+            format="DD/MM/YYYY", key="mov_fecha_real",
         )
+    with col_hora:
+        hora_movimiento = st.time_input(
+            "Hora real del movimiento", value=ahora_chile().time().replace(second=0, microsecond=0),
+            step=60, key="mov_hora_real",
+        )
+    st.caption("Fecha y hora sugeridas: puedes modificarlas. La jornada comercial comienza a las 06:00 y se calcula automáticamente.")
+    try:
+        proveedores = listar_proveedores()
+    except ErrorDatos as exc:
+        mostrar_error(exc, prefijo="No se pudieron consultar los proveedores.")
+        return
+    proveedor = st.selectbox(
+        "Proveedor (opcional)", [None] + proveedores,
+        format_func=lambda p: "Sin proveedor" if p is None else str(p.get("nombre_proveedor") or p.get("rut_proveedor") or ""),
+        key="mov_proveedor",
+    )
 
     clasificacion = nombre_tipo.strip().casefold()
     if clasificacion == "salida":
@@ -261,6 +276,8 @@ def _render_registro(
                     id_area=id_area,
                     costo_unitario=costo_unitario,
                     observacion=observacion,
+                    fecha_hora_movimiento=datetime.combine(fecha_movimiento, hora_movimiento).isoformat(timespec="seconds"),
+                    rut_proveedor=str(proveedor["rut_proveedor"]) if proveedor else None,
                     usuario=user,
                 )
         except (ErrorDatos, AuthorizationError) as exc:
