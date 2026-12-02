@@ -156,7 +156,7 @@ def _render_desgloses(contenido, nombre, firma, user):
     from data.cache import limpiar_cache
     from db.supabase_client import get_supabase_client
     from services.fudo_resumen import leer_reporte_resumido
-    from services.fudo_desgloses import leer_desgloses, comparar_desgloses
+    from services.fudo_desgloses import leer_desgloses, comparar_desgloses, guardar_desgloses
 
     st.markdown("### Desgloses de FUDO")
     try:
@@ -207,7 +207,7 @@ def _render_desgloses(contenido, nombre, firma, user):
     if st.button("Importar desgloses FUDO", disabled=not confirmado, key="desgloses_importar_"+firma):
         try:
             exigir_admin(user)
-            client.table("hecho_desglose_fudo").insert(nuevos).execute()
+            guardar_desgloses(client, nuevos)
             limpiar_cache()
             st.success(f"Se importaron {len(nuevos)} registros de desgloses FUDO.")
         except Exception:
