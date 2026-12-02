@@ -58,16 +58,16 @@ COLUMNAS = (
     "cantidad",
     "costo_unitario",
     "proveedor",
-    "documento",
     "observacion",
+    "hora",
 )
 COLUMNAS_OBLIGATORIAS = ("fecha", "producto", "area", "cantidad")
 COLUMNAS_OPCIONALES = (
     "tipo_movimiento",
     "costo_unitario",
     "proveedor",
-    "documento",
     "observacion",
+    "hora",
 )
 ETIQUETAS_COLUMNA = {
     "fecha": "Fecha",
@@ -77,7 +77,7 @@ ETIQUETAS_COLUMNA = {
     "cantidad": "Cantidad",
     "costo_unitario": "Costo unitario (CLP)",
     "proveedor": "Proveedor",
-    "documento": "Documento",
+    "hora": "Hora real (HH:MM)",
     "observacion": "Observación",
 }
 MAX_FILAS = 5000
@@ -99,6 +99,7 @@ _ALIAS_COLUMNAS = {
     "cantidad": {"cantidad", "cantidad_movimiento", "cantidad_entrada"},
     "costo_unitario": {"costo_unitario", "costo_unitario_clp", "costo"},
     "proveedor": {"proveedor", "nombre_proveedor"},
+    "hora": {"hora", "hora_movimiento", "hora_real"},
     "documento": {"documento", "documento_referencia", "n_documento", "numero_documento"},
     "observacion": {"observacion", "detalle", "comentario"},
     "rut_usuario": {"rut_usuario", "rut", "rut_del_usuario", "usuario_rut"},
@@ -312,6 +313,7 @@ class ImportacionInventarioService:
         for fila in range(2, MAX_FILAS + 2):
             hoja.cell(row=fila, column=1).number_format = "DD-MM-YYYY"
             hoja.cell(row=fila, column=6).number_format = "#,##0.00"
+            hoja.cell(row=fila, column=9).number_format = "HH:MM"
 
     def _escribir_listas(
         self,
@@ -399,6 +401,7 @@ class ImportacionInventarioService:
             "No cambies los encabezados ni agregues filas de ejemplo a la hoja Movimientos.",
             "Los productos, áreas, tipos y proveedores se eligen de las listas desplegables.",
             "El costo unitario puede quedar vacío: se usará el costo base del producto.",
+            "Indica la hora real (HH:MM) para calcular la jornada; archivos antiguos sin hora siguen siendo aceptados.",
             "Las columnas stock_resultante y costo_total se ignoran: se recalculan.",
             "Si el archivo trae rut_usuario distinto a tu sesión, el movimiento se atribuye a ti.",
             "Nada se guarda hasta que confirmes la importación en la aplicación.",
@@ -458,16 +461,16 @@ class ImportacionInventarioService:
                 "Si se informa, debe existir y estar activo.",
             ),
             (
-                "documento",
-                "No",
-                "Texto",
-                "Se guarda como referencia dentro de la observación.",
+                "hora",
+                "No (archivos antiguos)",
+                "HH:MM",
+                "Hora real local de Chile; sin ella no se calcula jornada.",
             ),
             (
                 "observacion",
                 "No",
                 "Texto",
-                "Se conserva junto con el documento y el marcador interno.",
+                "Se conserva junto con el marcador interno.",
             ),
         ]
         for desplazamiento, fila_datos in enumerate(detalle, start=1):
@@ -1048,7 +1051,24 @@ class ImportacionInventarioService:
                             f"El proveedor «{proveedor_texto}» está inactivo."
                         )
 
-            documento = _texto(datos.get("documento"))
+            hora_cruda = datos.get("hora")
+            hora_real = None
+            if not _vacio(hora_cruda):
+                try:
+                    from datetime import time as tipo_hora
+                    if isinstance(hora_cruda, datetime):
+                        hora_real = hora_cruda.time()
+                    elif isinstance(hora_cruda, tipo_hora):
+                        hora_real = hora_cruda
+                    elif isinstance(hora_cruda, (int, float)) and 0 <= float(hora_cruda) < 1:
+                        minutos = round(float(hora_cruda) * 1440) % 1440
+                        hora_real = tipo_hora(minutos // 60, minutos % 60)
+                    else:
+                        hora_real = datetime.strptime(str(hora_cruda).strip(), "%H:%M").time()
+                except (ValueError, TypeError, OverflowError):
+                    errores_fila.append("Hora inválida: usa HH:MM (por ejemplo 01:30).")
+            hora_texto = hora_real.strftime("%H:%M") if hora_real else ""
+            documento = ""  # Campo retirado; se ignora en archivos antiguos.
             observacion = _texto(datos.get("observacion"))
             evento = _texto(datos.get("evento"))
             id_fecha = ids_fecha.get(fecha_texto) if fecha_texto else None
@@ -1082,6 +1102,7 @@ class ImportacionInventarioService:
                 json.dumps(
                     [
                         fecha_texto,
+                        hora_texto,
                         int(producto.get("id_producto")) if producto else None,
                         int(area.get("id_area")) if area else None,
                         int(tipo.get("id_tipo_movimiento")) if tipo else None,
@@ -1233,6 +1254,7 @@ class ImportacionInventarioService:
                         "marcador": marcador,
                         "payload": {
                             "id_fecha": id_fecha,
+                            "fecha_hora_movimiento": f"{fecha_texto}T{hora_texto}:00" if hora_texto else None,
                             "id_producto": int(producto["id_producto"]),
                             "id_area": int(area["id_area"]),
                             "id_tipo_movimiento": int(
