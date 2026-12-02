@@ -33,7 +33,8 @@ def leer_desgloses(contenido, archivo):
             if fila[esperadas].isna().all():
                 continue
             try:
-                fecha = pd.to_datetime(fila["Fecha"], errors="raise").date().isoformat()
+                fecha_obj = pd.to_datetime(fila["Fecha"], errors="raise").date()
+                fecha = fecha_obj.isoformat()
                 categoria = str(fila[columna]).strip()
                 if not categoria or categoria.lower() == "nan":
                     raise ValueError("Categoría vacía")
@@ -50,7 +51,7 @@ def leer_desgloses(contenido, archivo):
                 raise ValueError(f"{hoja}: categoría duplicada {categoria} el {fecha}")
             claves.add(clave)
             filas.append({
-                "hoja": hoja, "fecha": fecha, "categoria": categoria,
+                "hoja": hoja, "fecha": fecha, "dia_semana": ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][fecha_obj.weekday()], "categoria": categoria,
                 "medio_pago": categoria if hoja == "Medios de pago" else None,
                 "usuario_camarero": categoria if hoja == "Ranking de camareros" else None,
                 "ventas": str(ventas),
