@@ -62,28 +62,43 @@ def leer_desgloses(contenido, archivo):
         resultado[hoja] = filas
     return resultado
 
+TABLAS = {
+    "Medios de pago": ("hecho_medio_pago_fudo", "medio_pago", "cantidad_ventas"),
+    "Ranking de camareros": ("hecho_ranking_camareros_fudo", "usuario_camarero", "cantidad_productos"),
+}
+
 def comparar_desgloses(client, desgloses):
-    existentes = {}
-    offset = 0
-    while True:
-        lote = (client.table("hecho_desglose_fudo")
-                .select("hoja,fecha,categoria,ventas,cantidad_ventas,cantidad_productos")
-                .range(offset,offset+499).execute().data or [])
-        for f in lote:
-            existentes[(f["hoja"],f["fecha"],f["categoria"])] = f
-        if len(lote) < 500:
-            break
-        offset += 500
     nuevos, conflictos, duplicados = [], [], 0
-    for filas in desgloses.values():
+    for hoja, filas in desgloses.items():
+        tabla, identificador, cantidad = TABLAS[hoja]
+        existentes = {}
+        offset = 0
+        while True:
+            lote = (client.table(tabla)
+                    .select(f"fecha,{identificador},ventas,{cantidad}")
+                    .range(offset, offset + 499).execute().data or [])
+            for f in lote:
+                existentes[(f["fecha"], f[identificador])] = f
+            if len(lote) < 500:
+                break
+            offset += 500
         for fila in filas:
-            anterior = existentes.get((fila["hoja"],fila["fecha"],fila["categoria"]))
+            anterior = existentes.get((fila["fecha"], fila[identificador]))
             if anterior is None:
                 nuevos.append(fila)
             elif (Decimal(str(anterior["ventas"])) == Decimal(fila["ventas"])
-                  and anterior["cantidad_ventas"] == fila["cantidad_ventas"]
-                  and anterior["cantidad_productos"] == fila["cantidad_productos"]):
+                  and anterior[cantidad] == fila[cantidad]):
                 duplicados += 1
             else:
                 conflictos.append(fila)
     return nuevos, conflictos, duplicados
+
+def guardar_desgloses(client, nuevos):
+    for hoja, (tabla, identificador, cantidad) in TABLAS.items():
+        filas = [{
+            "fecha": f["fecha"], "dia_semana": f["dia_semana"],
+            identificador: f[identificador], "ventas": f["ventas"],
+            cantidad: f[cantidad], "archivo_origen": f["archivo_origen"],
+        } for f in nuevos if f["hoja"] == hoja]
+        if filas:
+            client.table(tabla).insert(filas).execute()
