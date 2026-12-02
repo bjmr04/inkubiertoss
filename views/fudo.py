@@ -191,7 +191,7 @@ def _render_desgloses(contenido, nombre, firma, user):
         st.markdown(f"**{hoja}**")
         if filas:
             tabla = pd.DataFrame(filas)
-            columnas = ["fecha", "medio_pago" if hoja == "Medios de pago" else "usuario_camarero", "ventas", "cantidad_ventas" if hoja == "Medios de pago" else "cantidad_productos"]
+            columnas = ["fecha", "dia_semana", "medio_pago" if hoja == "Medios de pago" else "usuario_camarero", "ventas", "cantidad_ventas" if hoja == "Medios de pago" else "cantidad_productos"]
             st.dataframe(tabla[columnas], hide_index=True, use_container_width=True)
         else:
             st.caption("Sin registros.")
