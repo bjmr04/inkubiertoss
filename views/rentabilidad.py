@@ -98,10 +98,10 @@ def render_rentabilidad() -> None:
     else:
         st.markdown("### Evolución de ingresos por jornada")
         df = pd.DataFrame([
-            {"Jornada": fecha, "Ingresos ($ CLP)": float(monto)}
+            {"Jornada": fecha.strftime("%d/%m/%Y"), "Ingresos ($ CLP)": float(monto)}
             for fecha, monto in sorted(jornadas.items())
         ]).set_index("Jornada")
-        st.line_chart(df, use_container_width=True)
+        st.bar_chart(df, use_container_width=True)
         st.caption("Solo se muestran jornadas con registros importados. Una fecha sin registros no equivale necesariamente a ventas cero.")
     try:
         eventos = listar_eventos(incluir_inactivos=True)
@@ -131,8 +131,8 @@ def render_rentabilidad() -> None:
         filas_evento.append({
             "Jornada": fecha.isoformat(),
             "Artistas": " / ".join(str(e.get("nombre_artista") or "Sin nombre") for e in grupo),
-            "Ingresos ($ CLP)": float(ingreso) if ingreso is not None else None,
-            "Diferencia frente al promedio sin evento ($ CLP)": float(ingreso - promedio) if ingreso is not None and promedio is not None else None,
+            "Ingresos ($ CLP)": _clp(ingreso) if ingreso is not None else "Sin datos",
+            "Diferencia frente al promedio sin evento ($ CLP)": _clp(ingreso - promedio) if ingreso is not None and promedio is not None else "Sin datos",
         })
     if filas_evento:
         st.dataframe(pd.DataFrame(filas_evento), use_container_width=True, hide_index=True)
