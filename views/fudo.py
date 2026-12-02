@@ -144,8 +144,59 @@ def _render_historial_horario() -> None:
                        "historial_fudo_horario.csv", "text/csv", key="hist_hora_csv")
 
 
+
+def _render_desgloses(contenido, nombre, firma, user):
+    """Vista previa y confirmación de las otras hojas del mismo Excel."""
+    from decimal import Decimal
+    from data.permisos import exigir_admin
+    from data.cache import limpiar_cache
+    from db.supabase_client import get_supabase_client
+    from services.fudo_desgloses import leer_desgloses, comparar_desgloses
+
+    st.markdown("### Desgloses de FUDO")
+    try:
+        exigir_admin(user)
+        desgloses = leer_desgloses(contenido, nombre)
+        client = get_supabase_client()
+        nuevos, conflictos, duplicados = comparar_desgloses(client, desgloses)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    except Exception:
+        st.error("No se pudieron validar los desgloses contra Supabase.")
+        return
+
+    resumen = []
+    for hoja, filas in desgloses.items():
+        resumen.append({
+            "Hoja": hoja, "Registros": len(filas),
+            "Ventas ($ CLP)": fmt_clp(sum((Decimal(f["ventas"]) for f in filas), Decimal(0)))
+        })
+    st.dataframe(pd.DataFrame(resumen), hide_index=True, use_container_width=True)
+    total_horario = sum((Decimal(str(f["ventas"])) for f in desgloses["Origen de ventas"]), Decimal(0))
+    total_pagos = sum((Decimal(str(f["ventas"])) for f in desgloses["Medios de pago"]), Decimal(0))
+    if total_pagos != total_horario:
+        st.warning(f"Medios de pago difiere de Origen de ventas en {fmt_clp(abs(total_horario-total_pagos))}. Se conservan los montos originales; revisa el reporte FUDO.")
+    st.caption(f"Desgloses nuevos: {len(nuevos)} · Duplicados: {duplicados} · Conflictos: {len(conflictos)}")
+    if conflictos:
+        st.error("Hay registros con la misma fecha y categoría, pero valores diferentes. No se importarán los desgloses.")
+        st.dataframe(pd.DataFrame(conflictos), hide_index=True)
+        return
+    if not nuevos:
+        st.info("Los desgloses ya están importados. No se duplicarán.")
+        return
+    confirmado = st.checkbox("Confirmo la importación de desgloses FUDO", key="desgloses_confirmar_"+firma)
+    if st.button("Importar desgloses FUDO", disabled=not confirmado, key="desgloses_importar_"+firma):
+        try:
+            exigir_admin(user)
+            client.table("hecho_desglose_fudo").insert(nuevos).execute()
+            limpiar_cache()
+            st.success(f"Se importaron {len(nuevos)} registros de desgloses FUDO.")
+        except Exception:
+            st.error("No se pudieron importar los desgloses. Comprueba que no existan registros conflictivos y vuelve a intentarlo.")
+
 def _importar_horario(user):
-    st.caption("Selecciona el Excel original de FUDO con la hoja Evolución de ventas.")
+    st.caption("Selecciona el Excel original de FUDO con todas sus hojas.")
     archivo = st.file_uploader("Reporte horario original FUDO", type=["xlsx", "xls"],
                                key="gestion_horario_upload", max_upload_size=25)
     if archivo is None:
@@ -167,6 +218,7 @@ def _importar_horario(user):
         return
     firma = hashlib.sha256(contenido).hexdigest()[:12]
     _render_resumen_horario(contenido, archivo.name, user, firma)
+    _render_desgloses(contenido, archivo.name, firma, user)
 
 
 def render_fudo() -> None:
