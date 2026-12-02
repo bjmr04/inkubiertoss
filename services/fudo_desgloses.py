@@ -5,8 +5,6 @@ import pandas as pd
 
 ESQUEMAS = {
     "Medios de pago": ("Medio de pago", "Cantidad de ventas"),
-    "Origen de ventas": ("Origen", "Cantidad de ventas"),
-    "Canales de delivery": ("Plataforma", "Cantidad de ventas"),
     "Ranking de camareros": ("Usuario", "Cantidad de productos"),
 }
 
@@ -53,6 +51,8 @@ def leer_desgloses(contenido, archivo):
             claves.add(clave)
             filas.append({
                 "hoja": hoja, "fecha": fecha, "categoria": categoria,
+                "medio_pago": categoria if hoja == "Medios de pago" else None,
+                "usuario_camarero": categoria if hoja == "Ranking de camareros" else None,
                 "ventas": str(ventas),
                 "cantidad_ventas": numero if hoja != "Ranking de camareros" else None,
                 "cantidad_productos": numero if hoja == "Ranking de camareros" else None,
