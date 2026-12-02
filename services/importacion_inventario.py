@@ -331,6 +331,7 @@ class ImportacionInventarioService:
             "RUT proveedor",
             "Tipo de movimiento",
             "Factor de stock",
+            "Costo base (CLP)",
         )
         for indice, titulo in enumerate(encabezados, start=1):
             celda = hoja.cell(row=1, column=indice, value=titulo)
@@ -348,6 +349,11 @@ class ImportacionInventarioService:
                     column=1,
                     value=str(productos[posicion].get("nombre_producto") or ""),
                 )
+            if posicion < len(productos):
+                hoja.cell(
+                    row=fila, column=7,
+                    value=float(productos[posicion].get("costo_base") or 0),
+                ).number_format = '#,##0.00'
             if posicion < len(areas):
                 hoja.cell(
                     row=fila,
@@ -400,7 +406,7 @@ class ImportacionInventarioService:
             "También se acepta el reporte «Movimientos_Registrados_App» con sus columnas.",
             "No cambies los encabezados ni agregues filas de ejemplo a la hoja Movimientos.",
             "Los productos, áreas, tipos y proveedores se eligen de las listas desplegables.",
-            "El costo unitario puede quedar vacío: se usará el costo base del producto.",
+            "El costo unitario tiene una lista de costos base; si queda vacío se usará el costo base del producto elegido.",
             "Indica la hora real (HH:MM) para calcular la jornada; archivos antiguos sin hora siguen siendo aceptados.",
             "Las columnas stock_resultante y costo_total se ignoran: se recalculan.",
             "Si el archivo trae rut_usuario distinto a tu sesión, el movimiento se atribuye a ti.",
@@ -568,13 +574,18 @@ class ImportacionInventarioService:
         )
         validaciones.append((dv_cantidad, f"F2:F{ultima}"))
 
-        dv_costo = DataValidation(
-            type="decimal",
-            operator="greaterThanOrEqual",
-            formula1="0",
-            allow_blank=True,
-        )
-        validaciones.append((dv_costo, f"G2:G{ultima}"))
+        # La lista muestra costos base del catálogo; se conserva la posibilidad
+        # de dejar vacío el costo para usar el del producto seleccionado.
+        if productos:
+            dv_costo = DataValidation(
+                type="list",
+                formula1=f"='{HOJA_CATALOGOS}'!$G$2:$G${len(productos) + 1}",
+                allow_blank=True,
+            )
+            dv_costo.error = "Selecciona un costo del catálogo o deja la celda vacía."
+            dv_costo.errorTitle = "Costo no válido"
+            dv_costo.showErrorMessage = True
+            validaciones.append((dv_costo, f"G2:G{ultima}"))
 
         for dv, rango in validaciones:
             hoja.add_data_validation(dv)
