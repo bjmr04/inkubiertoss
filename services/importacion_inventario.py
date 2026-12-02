@@ -1119,6 +1119,7 @@ class ImportacionInventarioService:
                         numero, "duplicado", fecha_texto, producto_texto,
                         area_texto, cantidad, costo, proveedor_texto, detalle,
                         tipo=tipo_nombre, responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                     )
                 )
                 continue
@@ -1142,6 +1143,7 @@ class ImportacionInventarioService:
                         numero, "duplicado", fecha_texto, producto_texto,
                         area_texto, cantidad, costo, proveedor_texto, detalle,
                         tipo=tipo_nombre, responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                     )
                 )
                 continue
@@ -1162,6 +1164,7 @@ class ImportacionInventarioService:
                         numero, "error", fecha_texto, producto_texto,
                         area_texto, cantidad, costo, proveedor_texto, detalle,
                         tipo=tipo_nombre, responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                     )
                 )
                 continue
@@ -1204,6 +1207,7 @@ class ImportacionInventarioService:
                             area_texto, cantidad, costo, proveedor_texto,
                             detalle, tipo=tipo_nombre,
                             responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                         )
                     )
                     continue
@@ -1218,6 +1222,7 @@ class ImportacionInventarioService:
                     area_texto, cantidad, costo, proveedor_texto,
                     detalle_valido, tipo=tipo_nombre,
                     responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                 )
             )
 
@@ -1285,6 +1290,8 @@ class ImportacionInventarioService:
         *,
         tipo: str = "",
         responsable: str = "",
+        hora: str = "",
+        observacion: str = "",
     ) -> Dict[str, Any]:
         return {
             "registro": numero,
@@ -1296,6 +1303,8 @@ class ImportacionInventarioService:
             "cantidad": cantidad,
             "costo_unitario": costo,
             "proveedor": proveedor or "—",
+            "hora": hora or "—",
+            "observacion": observacion or "—",
             "responsable": responsable or "—",
             "detalle": detalle or "—",
         }
