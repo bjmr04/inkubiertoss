@@ -17,9 +17,9 @@ def _clp(valor: Any) -> str:
 
 def _ventas_horarias(desde, hasta):
     """Lee ingresos horarios sin mezclarlos con ventas por producto."""
-    from repositories.ventas import VentasFudoRepository
+    from db.supabase_client import get_supabase_client
 
-    client = VentasFudoRepository().client
+    client = get_supabase_client()
     filas = []
     inicio = 0
     while True:
