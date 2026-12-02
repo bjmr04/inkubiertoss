@@ -95,7 +95,7 @@ def _render_resumen_horario(contenido, nombre, user, firma):
 def _render_historial_horario() -> None:
     from datetime import date
     from decimal import Decimal
-    from repositories.ventas import VentasFudoRepository
+    from db.supabase_client import get_supabase_client
 
     st.caption("Fechas originales de FUDO. La jornada comercial comienza a las 06:00.")
     c1, c2, c3 = st.columns(3)
