@@ -505,6 +505,7 @@ def historial_movimientos(
         fila = {
             "id": movimiento.get("id_hecho_inventario"),
             "fecha_hora": movimiento.get("fecha_hora_registro"),
+            "fecha_hora_movimiento": movimiento.get("fecha_hora_movimiento"),
             "id_producto": id_prod,
             "producto": nombre_producto,
             "categoria": str(producto.get("categoria") or "Sin categoría"),
