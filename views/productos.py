@@ -417,7 +417,7 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     hoja.append(titulos)
     hoja.freeze_panes = "A2"
     hoja.auto_filter.ref = "A1:F501"
-    hoja.sheet_view.showGridLines = False
+    hoja.sheet_view.showGridLines = True
     for columna, ancho in {"A": 37, "B": 28, "C": 23, "D": 23, "E": 19, "F": 19}.items():
         hoja.column_dimensions[columna].width = ancho
 
@@ -429,7 +429,7 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     catalogos.column_dimensions["B"].width = 8
     catalogos.column_dimensions["C"].width = 8
     catalogos.column_dimensions["D"].width = 28
-    catalogos.sheet_view.showGridLines = False
+    catalogos.sheet_view.showGridLines = True
     for numero, valor in enumerate(categorias, 2):
         catalogos.cell(numero, 1, valor)
     for numero, valor in enumerate(unidades, 2):
@@ -483,7 +483,7 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     for fila in filas:
         instrucciones.append(fila)
     instrucciones.freeze_panes = "A2"
-    instrucciones.sheet_view.showGridLines = False
+    instrucciones.sheet_view.showGridLines = True
 
     vino = "800020"
     for ws, columnas in ((hoja, 6), (catalogos, 4), (instrucciones, 2)):
