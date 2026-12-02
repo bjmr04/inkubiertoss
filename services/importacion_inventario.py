@@ -70,7 +70,7 @@ COLUMNAS_OPCIONALES = (
     "hora",
 )
 ETIQUETAS_COLUMNA = {
-    "fecha": "Fecha",
+    "fecha": "Fecha (DD/MM/AAAA)",
     "producto": "Producto",
     "area": "Área",
     "tipo_movimiento": "Tipo de movimiento",
@@ -542,7 +542,7 @@ class ImportacionInventarioService:
                 formula1=f"='{HOJA_CATALOGOS}'!$E$2:$E${len(tipos) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"G2:G{ultima}"))
+            validaciones.append((dv, f"E2:E{ultima}"))
         if proveedores:
             dv = DataValidation(
                 type="list",
@@ -566,7 +566,7 @@ class ImportacionInventarioService:
             formula1="0",
             allow_blank=True,
         )
-        validaciones.append((dv_cantidad, f"E2:E{ultima}"))
+        validaciones.append((dv_cantidad, f"F2:F{ultima}"))
 
         dv_costo = DataValidation(
             type="decimal",
@@ -574,7 +574,7 @@ class ImportacionInventarioService:
             formula1="0",
             allow_blank=True,
         )
-        validaciones.append((dv_costo, f"F2:F{ultima}"))
+        validaciones.append((dv_costo, f"G2:G{ultima}"))
 
         for dv, rango in validaciones:
             hoja.add_data_validation(dv)
