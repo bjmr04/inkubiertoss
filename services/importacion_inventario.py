@@ -52,6 +52,7 @@ HOJA_CATALOGOS = "Catálogos"
 
 COLUMNAS = (
     "fecha",
+    "hora",
     "producto",
     "area",
     "tipo_movimiento",
@@ -59,7 +60,6 @@ COLUMNAS = (
     "costo_unitario",
     "proveedor",
     "observacion",
-    "hora",
 )
 COLUMNAS_OBLIGATORIAS = ("fecha", "producto", "area", "cantidad")
 COLUMNAS_OPCIONALES = (
@@ -312,8 +312,8 @@ class ImportacionInventarioService:
         hoja.row_dimensions[1].height = 24
         for fila in range(2, MAX_FILAS + 2):
             hoja.cell(row=fila, column=1).number_format = "DD-MM-YYYY"
-            hoja.cell(row=fila, column=6).number_format = "#,##0.00"
-            hoja.cell(row=fila, column=9).number_format = "HH:MM"
+            hoja.cell(row=fila, column=7).number_format = "#,##0.00"
+            hoja.cell(row=fila, column=2).number_format = "HH:MM"
 
     def _escribir_listas(
         self,
@@ -528,7 +528,7 @@ class ImportacionInventarioService:
                 formula1=f"='{HOJA_CATALOGOS}'!$A$2:$A${len(productos) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"B2:B{ultima}"))
+            validaciones.append((dv, f"G2:G{ultima}"))
         if areas:
             dv = DataValidation(
                 type="list",
@@ -549,7 +549,7 @@ class ImportacionInventarioService:
                 formula1=f"='{HOJA_CATALOGOS}'!$C$2:$C${len(proveedores) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"G2:G{ultima}"))
+            validaciones.append((dv, f"H2:H{ultima}"))
 
         dv_fecha = DataValidation(
             type="date",
