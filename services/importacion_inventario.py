@@ -328,66 +328,37 @@ class ImportacionInventarioService:
         tipos: List[Dict[str, Any]],
     ) -> None:
         hoja = libro.create_sheet(HOJA_CATALOGOS)
-        encabezados = (
-            "Producto",
-            "Costo base (CLP)",
-            "Área",
-            "Proveedor",
-            "RUT proveedor",
-            "Tipo de movimiento",
-            "Factor de stock",
-        )
-        for indice, titulo in enumerate(encabezados, start=1):
+        encabezados = {
+            1: "Producto",
+            2: "Costo base (CLP)",
+            4: "Área",
+            6: "Tipo de movimiento",
+            7: "Factor de stock",
+            10: "Proveedor",
+            11: "RUT proveedor",
+        }
+        for indice, titulo in encabezados.items():
             celda = hoja.cell(row=1, column=indice, value=titulo)
             celda.font = Font(bold=True)
             hoja.column_dimensions[celda.column_letter].width = 30
 
-        maximo = max(
-            len(productos), len(areas), len(proveedores), len(tipos), 1
-        )
+        for separador in ("C", "E", "H", "I"):
+            hoja.column_dimensions[separador].width = 8
+
+        maximo = max(len(productos), len(areas), len(proveedores), len(tipos), 1)
         for posicion in range(maximo):
             fila = posicion + 2
             if posicion < len(productos):
-                hoja.cell(
-                    row=fila,
-                    column=1,
-                    value=str(productos[posicion].get("nombre_producto") or ""),
-                )
-            if posicion < len(productos):
-                hoja.cell(
-                    row=fila, column=2,
-                    value=float(productos[posicion].get("costo_base") or 0),
-                ).number_format = '#,##0.00'
+                hoja.cell(row=fila, column=1, value=str(productos[posicion].get("nombre_producto") or ""))
+                hoja.cell(row=fila, column=2, value=float(productos[posicion].get("costo_base") or 0)).number_format = "#,##0.00"
             if posicion < len(areas):
-                hoja.cell(
-                    row=fila,
-                    column=3,
-                    value=str(areas[posicion].get("nombre_area") or ""),
-                )
-            if posicion < len(proveedores):
-                hoja.cell(
-                    row=fila,
-                    column=4,
-                    value=str(
-                        proveedores[posicion].get("nombre_proveedor") or ""
-                    ),
-                )
-                hoja.cell(
-                    row=fila,
-                    column=5,
-                    value=str(proveedores[posicion].get("rut_proveedor") or ""),
-                )
+                hoja.cell(row=fila, column=4, value=str(areas[posicion].get("nombre_area") or ""))
             if posicion < len(tipos):
-                hoja.cell(
-                    row=fila,
-                    column=6,
-                    value=str(tipos[posicion].get("tipo_movimiento") or ""),
-                )
-                hoja.cell(
-                    row=fila,
-                    column=7,
-                    value=tipos[posicion].get("factor_stock"),
-                )
+                hoja.cell(row=fila, column=6, value=str(tipos[posicion].get("tipo_movimiento") or ""))
+                hoja.cell(row=fila, column=7, value=tipos[posicion].get("factor_stock"))
+            if posicion < len(proveedores):
+                hoja.cell(row=fila, column=10, value=str(proveedores[posicion].get("nombre_proveedor") or ""))
+                hoja.cell(row=fila, column=11, value=str(proveedores[posicion].get("rut_proveedor") or ""))
 
     def _escribir_instrucciones(
         self,
@@ -542,7 +513,7 @@ class ImportacionInventarioService:
         if areas:
             dv = DataValidation(
                 type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$C$2:$C${len(areas) + 1}",
+                formula1=f"='{HOJA_CATALOGOS}'!$D$2:$D${len(areas) + 1}",
                 allow_blank=True,
             )
             validaciones.append((dv, f"D2:D{ultima}"))
@@ -556,7 +527,7 @@ class ImportacionInventarioService:
         if proveedores:
             dv = DataValidation(
                 type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$D$2:$D${len(proveedores) + 1}",
+                formula1=f"='{HOJA_CATALOGOS}'!$J$2:$J${len(proveedores) + 1}",
                 allow_blank=True,
             )
             validaciones.append((dv, f"H2:H{ultima}"))
