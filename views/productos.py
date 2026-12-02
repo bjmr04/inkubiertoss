@@ -416,7 +416,6 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     titulos = ["Nombre del producto", "Categoría", "Unidad de medida", "Costo base (CLP)", "Stock mínimo", "Stock máximo"]
     hoja.append(titulos)
     hoja.freeze_panes = "A2"
-    hoja.auto_filter.ref = "A1:F501"
     hoja.sheet_view.showGridLines = True
     for columna, ancho in {"A": 37, "B": 28, "C": 23, "D": 23, "E": 19, "F": 19}.items():
         hoja.column_dimensions[columna].width = ancho
@@ -424,16 +423,16 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     categorias = _categorias(existentes)
     unidades = _unidades(existentes)
     catalogos["A1"] = "Categoría"
-    catalogos["D1"] = "Unidad de medida"
+    catalogos["C1"] = "Unidad de medida"
     catalogos.column_dimensions["A"].width = 32
     catalogos.column_dimensions["B"].width = 8
     catalogos.column_dimensions["C"].width = 8
-    catalogos.column_dimensions["D"].width = 28
+    catalogos.column_dimensions["C"].width = 28
     catalogos.sheet_view.showGridLines = True
     for numero, valor in enumerate(categorias, 2):
         catalogos.cell(numero, 1, valor)
     for numero, valor in enumerate(unidades, 2):
-        catalogos.cell(numero, 4, valor)
+        catalogos.cell(numero, 3, valor)
 
     # Nombres definidos: las validaciones entre hojas funcionan en Excel.
     if categorias:
@@ -446,7 +445,7 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
         hoja.add_data_validation(validacion)
         validacion.add("B2:B501")
     if unidades:
-        libro.defined_names.add(DefinedName("UnidadesProducto", attr_text=f"'Catálogos'!$D$2:$D${len(unidades)+1}"))
+        libro.defined_names.add(DefinedName("UnidadesProducto", attr_text=f"'Catálogos'!$C$2:$C${len(unidades)+1}"))
         validacion = DataValidation(type="list", formula1="UnidadesProducto", allow_blank=False)
         validacion.error = "Selecciona una unidad de la lista."
         validacion.errorTitle = "Unidad no válida"
