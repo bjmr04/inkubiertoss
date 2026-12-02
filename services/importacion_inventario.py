@@ -528,21 +528,21 @@ class ImportacionInventarioService:
                 formula1=f"='{HOJA_CATALOGOS}'!$A$2:$A${len(productos) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"G2:G{ultima}"))
+            validaciones.append((dv, f"C2:C{ultima}"))
         if areas:
             dv = DataValidation(
                 type="list",
                 formula1=f"='{HOJA_CATALOGOS}'!$B$2:$B${len(areas) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"C2:C{ultima}"))
+            validaciones.append((dv, f"D2:D{ultima}"))
         if tipos:
             dv = DataValidation(
                 type="list",
                 formula1=f"='{HOJA_CATALOGOS}'!$E$2:$E${len(tipos) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"D2:D{ultima}"))
+            validaciones.append((dv, f"G2:G{ultima}"))
         if proveedores:
             dv = DataValidation(
                 type="list",
