@@ -316,7 +316,7 @@ class ImportacionInventarioService:
             hoja.cell(row=fila, column=2).number_format = "HH:MM"
             hoja.cell(row=fila, column=7).value = (
                 f'=IF(C{fila}="","",IFERROR(VLOOKUP(C{fila},'
-                f"'Catálogos'!$A$2:$B$1048576,2,FALSE),\"\")"
+                f"'Catálogos'!$A$2:$B$1000,2,FALSE),\"\") )"
             )
 
     def _escribir_listas(
