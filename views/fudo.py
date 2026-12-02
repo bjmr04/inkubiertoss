@@ -1142,63 +1142,19 @@ def _render_conciliacion() -> None:
 
 
 def render_fudo() -> None:
+    """Gestión exclusiva del reporte Excel original de FUDO."""
     user = st.session_state.get("user") or {}
     if user.get("rol") != ADMINISTRADOR:
         st.error("No tienes permisos para acceder a esta sección.")
         st.stop()
 
-    page_header("Gestión de ventas", "Administra los ingresos de FUDO y el detalle de productos vendidos.")
+    page_header("Reportes de FUDO", "Importa y consulta los ingresos del reporte Excel original de FUDO.")
     render_flash()
-    st.markdown('<div class="ink-scope">Administración · gestión de ventas</div>', unsafe_allow_html=True)
-    seccion = st.session_state.get("gestion_ventas_seccion", "inicio")
-    if seccion != "inicio":
-        if st.button("Volver a Gestión de ventas", key="gestion_volver"):
-            st.session_state["gestion_ventas_seccion"] = "inicio"
-            st.rerun()
-    if seccion == "inicio":
-        c1, c2 = st.columns(2)
-        with c1:
-            with st.container(border=True):
-                st.subheader("Reporte de ventas FUDO")
-                st.write("Excel original exportado desde FUDO: ingresos, operaciones y ventas por hora.")
-                if st.button("Abrir reporte FUDO", key="gestion_abrir_horario", type="primary", width="stretch"):
-                    st.session_state["gestion_ventas_seccion"] = "horario"
-                    st.rerun()
-        with c2:
-            with st.container(border=True):
-                st.subheader("Ventas por producto")
-                st.write("Plantilla INKubiertos: productos, cantidades e ingresos para estimar rentabilidad.")
-                if st.button("Abrir ventas por producto", key="gestion_abrir_detalle", type="primary", width="stretch"):
-                    st.session_state["gestion_ventas_seccion"] = "detalle"
-                    st.rerun()
-        with st.container(border=True):
-            st.subheader("Conciliación de reportes")
-            st.write("Revisión de diferencias entre los ingresos horarios y el detalle de productos.")
-            if st.button("Abrir conciliación de reportes", key="gestion_abrir_conciliacion", type="primary", width="stretch"):
-                st.session_state["gestion_ventas_seccion"] = "conciliacion"
-                st.rerun()
-    elif seccion == "conciliacion":
-        _render_conciliacion()
-    elif seccion == "horario":
-        st.subheader("Reporte de ventas FUDO")
-        importar, historial = st.tabs(["Importar reporte horario", "Historial horario"])
-        with importar:
-            _importar_horario(user)
-        with historial:
-            _render_historial_horario()
-    elif seccion == "detalle":
-        st.subheader("Ventas por producto")
-        importar, pendientes, historial = st.tabs(["Importar detalle", "Productos pendientes", "Historial detallado"])
-        with importar:
-            st.download_button("Descargar plantilla Excel", _plantilla_ventas(),
-                               "Plantilla_Ventas_INKubiertos.xlsx",
-                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                               key="gestion_plantilla")
-            st.caption("Completa una fila por producto vendido. Fecha corresponde a la jornada comercial (06:00 a 05:59 del día siguiente), no necesariamente al día calendario de la venta. Usa un identificador de venta y conserva los identificadores al reimportar. Total Venta es el monto de la línea, no el precio unitario. No ingreses costos.")
-            _render_importar(user)
-        with pendientes:
-            _render_pendientes(user)
-        with historial:
-            _render_ventas(user)
+    st.markdown('<div class="ink-scope">Administración · reportes FUDO</div>', unsafe_allow_html=True)
+    importar, historial = st.tabs(["Importar reporte FUDO", "Historial de ventas"])
+    with importar:
+        _importar_horario(user)
+    with historial:
+        _render_historial_horario()
     if st.button("Ir a Rentabilidad", key="fudo_ir_rentabilidad"):
         go("rentabilidad")
