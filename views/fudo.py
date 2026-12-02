@@ -18,7 +18,7 @@ def _render_resumen_horario(contenido, nombre, user, firma):
     from decimal import Decimal
     from data.permisos import exigir_admin
     from data.cache import limpiar_cache
-    from repositories.ventas import VentasFudoRepository
+    from db.supabase_client import get_supabase_client
     from services.fudo_resumen import leer_reporte_resumido, resumir_reporte
 
     exigir_admin(user)
@@ -30,7 +30,7 @@ def _render_resumen_horario(contenido, nombre, user, firma):
             st.warning("El reporte no contiene registros.")
             return
         resumen = resumir_reporte(registros)
-        client = VentasFudoRepository().client
+        client = get_supabase_client()
         existentes = {}
         inicio = 0
         while True:
@@ -110,7 +110,7 @@ def _render_historial_horario() -> None:
         return
     filas = []
     try:
-        client = VentasFudoRepository().client
+        client = get_supabase_client()
         while True:
             q = client.table("hecho_venta_resumen_fudo").select(
                 "fecha_venta,hora,total_venta,cantidad_operaciones"
