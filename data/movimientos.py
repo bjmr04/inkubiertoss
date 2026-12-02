@@ -226,6 +226,8 @@ def registrar_movimiento(
     id_area: Optional[int] = None,
     costo_unitario: Any = None,
     observacion: str = "",
+    fecha_hora_movimiento: str | None = None,
+    rut_proveedor: str | None = None,
     usuario: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Registra un movimiento real usando `InventarioService`.
@@ -310,6 +312,8 @@ def registrar_movimiento(
         cantidad_entera,
         costo,
         _normalizar(observacion),
+        str(fecha_hora_movimiento or ""),
+        str(rut_proveedor or ""),
     )
     _revisar_duplicado(firma)
 
@@ -321,6 +325,10 @@ def registrar_movimiento(
         "cantidad": cantidad_entera,
         "costo_unitario": costo,
     }
+    if fecha_hora_movimiento:
+        datos["fecha_hora_movimiento"] = fecha_hora_movimiento
+    if rut_proveedor:
+        datos["rut_proveedor"] = rut_proveedor
     observacion_limpia = str(observacion or "").strip()
     if observacion_limpia:
         datos["observacion"] = observacion_limpia
