@@ -217,6 +217,16 @@ def _render_registro(
             key="mov_fecha",
         )
 
+    clasificacion = nombre_tipo.strip().casefold()
+    if clasificacion == "salida":
+        st.caption("Costo: consumo de insumos. Se considera costo de la jornada comercial correspondiente, sin atribuirlo automáticamente a un artista.")
+    elif clasificacion == "merma":
+        st.info("La merma se registrará como pérdida de inventario independiente. No se sumará al costo de la jornada ni a la rentabilidad del artista.")
+    elif clasificacion.startswith("ajuste"):
+        st.caption("El ajuste corrige existencias; no se considera automáticamente un gasto de jornada.")
+    elif clasificacion == "entrada":
+        st.caption("La entrada aumenta el inventario; su valor no se contabiliza automáticamente como gasto de jornada.")
+
     observacion = st.text_area(
         "Observaciones",
         placeholder="Opcional: motivo, proveedor, evento o detalle del ajuste.",
