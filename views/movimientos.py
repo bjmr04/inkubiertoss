@@ -314,9 +314,19 @@ def _tabla_historial(filas: List[Dict[str, Any]]) -> str:
             f'<div class="ink-muted">{escape(rut)}</div>' if rut else ""
         )
         costo_unitario = fila.get("costo_unitario")
+        fecha_real = fila.get("fecha_hora_movimiento")
+        jornada = "—"
+        if fecha_real:
+            try:
+                momento = datetime.fromisoformat(str(fecha_real).replace("Z", "+00:00"))
+                jornada = (momento - timedelta(days=int(momento.hour < 6))).strftime("%d/%m/%Y")
+            except (TypeError, ValueError):
+                jornada = "—"
 
         cuerpo.append(
             "<tr>"
+            f'<td class="is-date">{escape(fmt_fecha_hora(fecha_real) if fecha_real else "Sin hora declarada")}</td>'
+            f'<td class="is-date">{escape(jornada)}</td>'
             f'<td class="is-date">{escape(fmt_fecha_hora(fila.get("fecha_hora")))}</td>'
             f'<td><span class="ink-product-name">'
             f'{escape(str(fila.get("producto") or "—"))}</span></td>'
@@ -337,7 +347,7 @@ def _tabla_historial(filas: List[Dict[str, Any]]) -> str:
         '<div class="ink-table-wrap">'
         '<table class="ink-table">'
         "<thead><tr>"
-        "<th>Fecha</th><th>Producto</th><th>Tipo</th>"
+        "<th>Fecha y hora reales</th><th>Jornada comercial</th><th>Registrado en sistema</th><th>Producto</th><th>Tipo</th>"
         "<th class='is-num'>Cantidad</th><th class='is-num'>Costo unit.</th>"
         "<th>Área</th><th>Responsable</th><th>Observación</th>"
         "</tr></thead>"
