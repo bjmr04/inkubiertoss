@@ -56,6 +56,38 @@ def _jornadas_horarias(filas, desde=None, hasta=None):
 
 
 
+
+def _costos_por_jornada(desde=None, hasta=None):
+    """Obtiene consumos y mermas con jornada comercial verificable."""
+    from datetime import date
+    from decimal import Decimal
+    from db.supabase_client import get_supabase_client
+
+    client = get_supabase_client()
+    resumen = {}
+    inicio = 0
+    while True:
+        consulta = client.table("vista_costos_por_jornada_comercial").select(
+            "jornada_comercial,clasificacion_costo,costo_jornada_clp"
+        ).not_.is_("jornada_comercial", "null")
+        if desde is not None:
+            consulta = consulta.gte("jornada_comercial", desde.isoformat())
+        if hasta is not None:
+            consulta = consulta.lte("jornada_comercial", hasta.isoformat())
+        lote = consulta.range(inicio, inicio + 499).execute().data or []
+        for fila in lote:
+            fecha = date.fromisoformat(str(fila["jornada_comercial"])[:10])
+            tipo = str(fila.get("clasificacion_costo") or "")
+            if tipo not in ("Consumo", "Merma"):
+                continue
+            registro = resumen.setdefault(fecha, {"Consumo": Decimal(0), "Merma": Decimal(0)})
+            registro[tipo] += Decimal(str(fila.get("costo_jornada_clp") or 0))
+        if len(lote) < 500:
+            break
+        inicio += 500
+    return resumen
+
+
 def render_rentabilidad() -> None:
     """Análisis de ingresos FUDO sin ventas por producto ni conciliación."""
     from datetime import date
@@ -86,6 +118,12 @@ def render_rentabilidad() -> None:
     except Exception:
         st.error("No se pudieron consultar los ingresos FUDO.")
         return
+
+    try:
+        costos = _costos_por_jornada(None if todo else desde, None if todo else hasta)
+    except Exception:
+        costos = None
+        st.warning("No se pudieron consultar los costos operativos por jornada.")
 
     total = sum(jornadas.values(), Decimal(0))
     metric_grid([
@@ -124,18 +162,26 @@ def render_rentabilidad() -> None:
             grupos.setdefault(fecha, []).append(evento)
     normales = [monto for fecha, monto in jornadas.items() if fecha not in fechas_evento]
     promedio = sum(normales, Decimal(0)) / len(normales) if normales else None
-    st.caption("Comparación descriptiva con jornadas sin evento registrado; no implica causalidad ni atribuye ventas a un artista individual.")
+    st.caption("Ventas FUDO y costos de consumos y mermas por jornada. No atribuye las ventas a un artista individual ni representa utilidad neta.")
     filas_evento = []
     for fecha, grupo in sorted(grupos.items(), reverse=True):
         ingreso = jornadas.get(fecha)
+        desglose = costos.get(fecha) if costos is not None else None
+        consumo = desglose["Consumo"] if desglose is not None else None
+        merma = desglose["Merma"] if desglose is not None else None
+        costo_total = consumo + merma if desglose is not None else None
         filas_evento.append({
             "Jornada": fecha.isoformat(),
             "Artistas": " / ".join(str(e.get("nombre_artista") or "Sin nombre") for e in grupo),
             "Ingresos ($ CLP)": _clp(ingreso) if ingreso is not None else "Sin datos",
+            "Consumos ($ CLP)": _clp(consumo) if consumo is not None else "Sin datos",
+            "Mermas ($ CLP)": _clp(merma) if merma is not None else "Sin datos",
+            "Costo operativo total ($ CLP)": _clp(costo_total) if costo_total is not None else "Sin datos",
+            "Ventas menos costos registrados ($ CLP)": _clp(ingreso - costo_total) if ingreso is not None and costo_total is not None else "Sin datos",
             "Diferencia frente al promedio sin evento ($ CLP)": _clp(ingreso - promedio) if ingreso is not None and promedio is not None else "Sin datos",
         })
     if filas_evento:
         st.dataframe(pd.DataFrame(filas_evento), use_container_width=True, hide_index=True)
     else:
         st.info("No hay eventos registrados en el período.")
-    st.info("El resultado económico completo requiere comparar estos ingresos con los costos de movimientos de inventario y otros gastos aplicables. No se utiliza conciliación de ventas por producto.")
+    st.info("Los costos consideran consumos y mermas una sola vez. Si no hay movimientos con hora real asignables a una jornada, se muestra Sin datos, no $0. La diferencia no incluye otros gastos ni constituye utilidad neta.")
