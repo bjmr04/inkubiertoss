@@ -48,6 +48,7 @@ def _render_resumen_horario(contenido, nombre, user, firma):
             if anterior is None:
                 nuevos.append({
                     "fecha_venta": fila["fecha"], "hora": fila["hora"],
+                    "dia_semana": ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][pd.Timestamp(fila["fecha"]).weekday()],
                     "total_venta": str(fila["ventas"]),
                     "cantidad_operaciones": fila["cantidad_operaciones"],
                     "origen_archivo": nombre,
@@ -72,7 +73,9 @@ def _render_resumen_horario(contenido, nombre, user, firma):
         {"label": "Nuevos", "value": fmt_cantidad(len(nuevos)), "tone": "green"},
         {"label": "Duplicados", "value": fmt_cantidad(duplicados), "tone": "amber"},
     ])
-    st.dataframe(pd.DataFrame(registros), hide_index=True)
+    vista = pd.DataFrame(registros)
+    vista.insert(1, "día_semana", pd.to_datetime(vista["fecha"]).dt.day_name().map({"Monday":"lunes","Tuesday":"martes","Wednesday":"miércoles","Thursday":"jueves","Friday":"viernes","Saturday":"sábado","Sunday":"domingo"}))
+    st.dataframe(vista, hide_index=True)
     if conflictos:
         st.error("Existen fechas y horas con montos o cantidades diferentes. No se importará el archivo hasta revisar las diferencias.")
         st.dataframe(pd.DataFrame(conflictos), hide_index=True)
@@ -110,7 +113,7 @@ def _render_historial_horario() -> None:
         client = get_supabase_client()
         while True:
             q = client.table("hecho_venta_resumen_fudo").select(
-                "fecha_venta,hora,total_venta,cantidad_operaciones"
+                "fecha_venta,hora,dia_semana,total_venta,cantidad_operaciones"
             )
             if not todo:
                 q = q.gte("fecha_venta", desde.isoformat()).lte("fecha_venta", hasta.isoformat())
@@ -123,7 +126,7 @@ def _render_historial_horario() -> None:
             fecha = date.fromisoformat(str(f["fecha_venta"])[:10])
             hora = int(f["hora"])
             jornada = fecha - timedelta(days=1) if hora < 6 else fecha
-            datos.append({"Fecha FUDO": fecha.isoformat(), "Hora": f"{hora:02d}:00",
+            datos.append({"Fecha FUDO": fecha.isoformat(), "Día de la semana": f.get("dia_semana") or ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][fecha.weekday()], "Hora": f"{hora:02d}:00",
                           "Jornada comercial": jornada.isoformat(),
                           "Ingresos CLP": Decimal(str(f["total_venta"])),
                           "Operaciones": int(f["cantidad_operaciones"]) if f["cantidad_operaciones"] is not None else None})
@@ -148,9 +151,11 @@ def _render_historial_horario() -> None:
 def _render_desgloses(contenido, nombre, firma, user):
     """Vista previa y confirmación de las otras hojas del mismo Excel."""
     from decimal import Decimal
+    from io import BytesIO
     from data.permisos import exigir_admin
     from data.cache import limpiar_cache
     from db.supabase_client import get_supabase_client
+    from services.fudo_resumen import leer_reporte_resumido
     from services.fudo_desgloses import leer_desgloses, comparar_desgloses
 
     st.markdown("### Desgloses de FUDO")
@@ -177,10 +182,19 @@ def _render_desgloses(contenido, nombre, firma, user):
             "Ventas ($ CLP)": fmt_clp(sum((Decimal(f["ventas"]) for f in filas), Decimal(0)))
         })
     st.dataframe(pd.DataFrame(resumen), hide_index=True, use_container_width=True)
-    total_horario = sum((Decimal(str(f["ventas"])) for f in desgloses["Origen de ventas"]), Decimal(0))
+    total_horario = sum((Decimal(str(f["ventas"])) for f in leer_reporte_resumido(BytesIO(contenido))), Decimal(0))
     total_pagos = sum((Decimal(str(f["ventas"])) for f in desgloses["Medios de pago"]), Decimal(0))
     if total_pagos != total_horario:
-        st.warning(f"Medios de pago difiere de Origen de ventas en {fmt_clp(abs(total_horario-total_pagos))}. Se conservan los montos originales; revisa el reporte FUDO.")
+        st.warning(f"Medios de pago difiere de Evolución de ventas en {fmt_clp(abs(total_horario-total_pagos))}. Se conservan los montos originales; revisa el reporte FUDO.")
+    st.markdown("#### Detalle de medios de pago y camareros")
+    for hoja, filas in desgloses.items():
+        st.markdown(f"**{hoja}**")
+        if filas:
+            tabla = pd.DataFrame(filas)
+            columnas = ["fecha", "medio_pago" if hoja == "Medios de pago" else "usuario_camarero", "ventas", "cantidad_ventas" if hoja == "Medios de pago" else "cantidad_productos"]
+            st.dataframe(tabla[columnas], hide_index=True, use_container_width=True)
+        else:
+            st.caption("Sin registros.")
     st.caption(f"Desgloses nuevos: {len(nuevos)} · Duplicados: {duplicados} · Conflictos: {len(conflictos)}")
     if conflictos:
         st.error("Hay registros con la misma fecha y categoría, pero valores diferentes. No se importarán los desgloses.")
@@ -200,7 +214,7 @@ def _render_desgloses(contenido, nombre, firma, user):
             st.error("No se pudieron importar los desgloses. Comprueba que no existan registros conflictivos y vuelve a intentarlo.")
 
 def _importar_horario(user):
-    st.caption("Selecciona el Excel original de FUDO con todas sus hojas.")
+    st.caption("Selecciona el Excel FUDO con Evolución de ventas, Medios de pago y Ranking de camareros.")
     archivo = st.file_uploader("Reporte horario original FUDO", type=["xlsx", "xls"],
                                key="gestion_horario_upload", max_upload_size=25)
     if archivo is None:
