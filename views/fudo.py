@@ -20,7 +20,7 @@ def _render_resumen_horario(contenido, nombre, user, firma):
 
     exigir_admin(user)
     st.markdown("### Reporte de ventas por hora detectado")
-    st.caption("Se importa la hoja Evolución de ventas. Las otras hojas del reporte FUDO se incorporarán en una etapa posterior.")
+    st.caption("La hoja Evolución de ventas alimenta los ingresos horarios; los otros desgloses se importan por separado, sin sumar sus montos al total.")
     try:
         registros = leer_reporte_resumido(BytesIO(contenido))
         if not registros:
@@ -157,13 +157,17 @@ def _render_desgloses(contenido, nombre, firma, user):
     try:
         exigir_admin(user)
         desgloses = leer_desgloses(contenido, nombre)
+    except ValueError as exc:
+        st.error(f"El Excel no cumple el formato esperado: {exc}")
+        return
+    except Exception as exc:
+        st.error(f"No se pudieron leer los desgloses ({type(exc).__name__}).")
+        return
+    try:
         client = get_supabase_client()
         nuevos, conflictos, duplicados = comparar_desgloses(client, desgloses)
-    except ValueError as exc:
-        st.error(str(exc))
-        return
-    except Exception:
-        st.error("No se pudieron validar los desgloses contra Supabase.")
+    except Exception as exc:
+        st.error(f"No se pudieron consultar los desgloses en Supabase ({type(exc).__name__}).")
         return
 
     resumen = []
