@@ -343,9 +343,9 @@ def render_importacion_inventario(user: Dict[str, Any]) -> None:
         key=f"imp_inv_upload_{upload_id}",
         max_upload_size=10,
         help=(
-            "Formato .xlsx. Debe incluir las columnas fecha, producto, area, "
-            "cantidad y, opcionalmente, tipo_movimiento, costo_unitario, "
-            "proveedor, documento, observacion y rut_usuario. También se "
+             "Formato .xlsx. Debe incluir las columnas fecha, producto, area, "
+            "cantidad y, opcionalmente, hora, tipo_movimiento, costo_unitario, "
+            "proveedor, observacion y rut_usuario. También se "
             "acepta la hoja «Movimientos_Registrados_App». Tamaño máximo: 10 MB."
         ),
     )
