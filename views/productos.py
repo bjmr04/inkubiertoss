@@ -9,6 +9,9 @@ from __future__ import annotations
 import unicodedata
 from io import BytesIO
 from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.workbook.defined_name import DefinedName
 from html import escape
 from typing import Any, Dict, List, Optional
 
@@ -403,25 +406,103 @@ def _panel_estado(productos: List[Dict[str, Any]], usuario: Dict[str, Any]) -> N
 
 
 
-def _plantilla_productos() -> bytes:
+def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     libro = Workbook()
     hoja = libro.active
     hoja.title = "Productos"
-    hoja.append(["Nombre del producto", "Categoría", "Unidad de medida", "Costo base (CLP)", "Stock mínimo", "Stock máximo"])
-    hoja.append(["Producto de ejemplo", "Bebidas", "Unidad", 1500, 5, 100])
+    catalogos = libro.create_sheet("Catálogos")
+    instrucciones = libro.create_sheet("Instrucciones")
+
+    titulos = ["Nombre del producto", "Categoría", "Unidad de medida", "Costo base (CLP)", "Stock mínimo", "Stock máximo"]
+    hoja.append(titulos)
     hoja.freeze_panes = "A2"
-    for columna, ancho in {"A": 35, "B": 25, "C": 22, "D": 22, "E": 18, "F": 18}.items():
+    hoja.auto_filter.ref = "A1:F501"
+    hoja.sheet_view.showGridLines = False
+    for columna, ancho in {"A": 37, "B": 28, "C": 23, "D": 23, "E": 19, "F": 19}.items():
         hoja.column_dimensions[columna].width = ancho
+
+    categorias = _categorias(existentes)
+    unidades = _unidades(existentes)
+    catalogos["A1"] = "Categoría"
+    catalogos["D1"] = "Unidad de medida"
+    catalogos.column_dimensions["A"].width = 32
+    catalogos.column_dimensions["B"].width = 8
+    catalogos.column_dimensions["C"].width = 8
+    catalogos.column_dimensions["D"].width = 28
+    catalogos.sheet_view.showGridLines = False
+    for numero, valor in enumerate(categorias, 2):
+        catalogos.cell(numero, 1, valor)
+    for numero, valor in enumerate(unidades, 2):
+        catalogos.cell(numero, 4, valor)
+
+    # Nombres definidos: las validaciones entre hojas funcionan en Excel.
+    if categorias:
+        libro.defined_names.add(DefinedName("CategoriasProducto", attr_text=f"'Catálogos'!$A$2:$A${len(categorias)+1}"))
+        validacion = DataValidation(type="list", formula1="CategoriasProducto", allow_blank=True)
+        validacion.error = "Selecciona una categoría de la lista."
+        validacion.errorTitle = "Categoría no válida"
+        validacion.showErrorMessage = True
+        validacion.errorStyle = "stop"
+        hoja.add_data_validation(validacion)
+        validacion.add("B2:B501")
+    if unidades:
+        libro.defined_names.add(DefinedName("UnidadesProducto", attr_text=f"'Catálogos'!$D$2:$D${len(unidades)+1}"))
+        validacion = DataValidation(type="list", formula1="UnidadesProducto", allow_blank=False)
+        validacion.error = "Selecciona una unidad de la lista."
+        validacion.errorTitle = "Unidad no válida"
+        validacion.showErrorMessage = True
+        validacion.errorStyle = "stop"
+        hoja.add_data_validation(validacion)
+        validacion.add("C2:C501")
+
+    for letra in ("D", "E", "F"):
+        validacion = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True)
+        validacion.showErrorMessage = True
+        validacion.error = "Ingresa un número igual o mayor que cero."
+        hoja.add_data_validation(validacion)
+        validacion.add(f"{letra}2:{letra}501")
+    for fila in range(2, 502):
+        hoja.cell(fila, 4).number_format = '#,##0.00'
+        hoja.cell(fila, 5).number_format = '#,##0.00'
+        hoja.cell(fila, 6).number_format = '#,##0.00'
+
+    instrucciones.column_dimensions["A"].width = 30
+    instrucciones.column_dimensions["B"].width = 100
+    instrucciones.append(["Campo", "Instrucción"])
+    filas = [
+        ("Nombre del producto", "Obligatorio. Escribe un nombre nuevo, no repetido en el catálogo."),
+        ("Categoría", "Selecciona una categoría del desplegable. Las opciones están en la hoja Catálogos."),
+        ("Unidad de medida", "Selecciona una unidad del desplegable. Las opciones están en la hoja Catálogos."),
+        ("Costo base (CLP)", "Costo por unidad en pesos chilenos. Usa un número igual o mayor que cero."),
+        ("Stock mínimo", "Umbral para alertas. Puede ser cero."),
+        ("Stock máximo", "Máximo de referencia. Cero significa sin máximo configurado."),
+        ("Importación", "Completa una fila por producto. No cambies los encabezados ni agregues productos duplicados."),
+        ("Nuevas categorías o unidades", "Si necesitas una opción nueva, créala primero en el formulario Productos de la aplicación y descarga otra plantilla."),
+        ("Existencias", "Importar productos no crea stock: las existencias se registran en Movimientos."),
+    ]
+    for fila in filas:
+        instrucciones.append(fila)
+    instrucciones.freeze_panes = "A2"
+    instrucciones.sheet_view.showGridLines = False
+
+    vino = "800020"
+    for ws, columnas in ((hoja, 6), (catalogos, 4), (instrucciones, 2)):
+        for celda in ws[1][:columnas]:
+            if celda.value is not None:
+                celda.fill = PatternFill("solid", fgColor=vino)
+                celda.font = Font(bold=True, color="FFFFFF")
+                celda.alignment = Alignment(vertical="center")
+        ws.row_dimensions[1].height = 25
+
     salida = BytesIO()
     libro.save(salida)
     return salida.getvalue()
-
 
 def _importar_productos_excel(usuario: Dict[str, Any], existentes: List[Dict[str, Any]]) -> None:
     st.markdown("**Importar productos desde Excel**")
     with st.expander("Carga masiva de productos", expanded=False):
         st.caption("Crea productos nuevos, sin modificar los existentes ni generar stock. Revisa la vista previa antes de confirmar.")
-        st.download_button("Descargar plantilla de productos", _plantilla_productos(), "plantilla_productos.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        st.download_button("Descargar plantilla de productos", _plantilla_productos(existentes), "plantilla_productos.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         archivo = st.file_uploader("Archivo Excel de productos", type=["xlsx"], key="prod_importar_excel")
         if archivo is None:
             return
