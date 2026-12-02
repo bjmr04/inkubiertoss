@@ -314,6 +314,10 @@ class ImportacionInventarioService:
             hoja.cell(row=fila, column=1).number_format = "DD-MM-YYYY"
             hoja.cell(row=fila, column=7).number_format = "#,##0.00"
             hoja.cell(row=fila, column=2).number_format = "HH:MM"
+            hoja.cell(row=fila, column=7).value = (
+                f'=IF(C{fila}="","",IFERROR(VLOOKUP(C{fila},'
+                f"'Catálogos'!$A$2:$B$1048576,2,FALSE),\"\")"
+            )
 
     def _escribir_listas(
         self,
@@ -326,12 +330,12 @@ class ImportacionInventarioService:
         hoja = libro.create_sheet(HOJA_CATALOGOS)
         encabezados = (
             "Producto",
+            "Costo base (CLP)",
             "Área",
             "Proveedor",
             "RUT proveedor",
             "Tipo de movimiento",
             "Factor de stock",
-            "Costo base (CLP)",
         )
         for indice, titulo in enumerate(encabezados, start=1):
             celda = hoja.cell(row=1, column=indice, value=titulo)
@@ -351,37 +355,37 @@ class ImportacionInventarioService:
                 )
             if posicion < len(productos):
                 hoja.cell(
-                    row=fila, column=7,
+                    row=fila, column=2,
                     value=float(productos[posicion].get("costo_base") or 0),
                 ).number_format = '#,##0.00'
             if posicion < len(areas):
                 hoja.cell(
                     row=fila,
-                    column=2,
+                    column=3,
                     value=str(areas[posicion].get("nombre_area") or ""),
                 )
             if posicion < len(proveedores):
                 hoja.cell(
                     row=fila,
-                    column=3,
+                    column=4,
                     value=str(
                         proveedores[posicion].get("nombre_proveedor") or ""
                     ),
                 )
                 hoja.cell(
                     row=fila,
-                    column=4,
+                    column=5,
                     value=str(proveedores[posicion].get("rut_proveedor") or ""),
                 )
             if posicion < len(tipos):
                 hoja.cell(
                     row=fila,
-                    column=5,
+                    column=6,
                     value=str(tipos[posicion].get("tipo_movimiento") or ""),
                 )
                 hoja.cell(
                     row=fila,
-                    column=6,
+                    column=7,
                     value=tipos[posicion].get("factor_stock"),
                 )
 
@@ -538,21 +542,21 @@ class ImportacionInventarioService:
         if areas:
             dv = DataValidation(
                 type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$B$2:$B${len(areas) + 1}",
+                formula1=f"='{HOJA_CATALOGOS}'!$C$2:$C${len(areas) + 1}",
                 allow_blank=True,
             )
             validaciones.append((dv, f"D2:D{ultima}"))
         if tipos:
             dv = DataValidation(
                 type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$E$2:$E${len(tipos) + 1}",
+                formula1=f"='{HOJA_CATALOGOS}'!$F$2:$F${len(tipos) + 1}",
                 allow_blank=True,
             )
             validaciones.append((dv, f"E2:E{ultima}"))
         if proveedores:
             dv = DataValidation(
                 type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$C$2:$C${len(proveedores) + 1}",
+                formula1=f"='{HOJA_CATALOGOS}'!$D$2:$D${len(proveedores) + 1}",
                 allow_blank=True,
             )
             validaciones.append((dv, f"H2:H{ultima}"))
@@ -573,19 +577,6 @@ class ImportacionInventarioService:
             allow_blank=True,
         )
         validaciones.append((dv_cantidad, f"F2:F{ultima}"))
-
-        # La lista muestra costos base del catálogo; se conserva la posibilidad
-        # de dejar vacío el costo para usar el del producto seleccionado.
-        if productos:
-            dv_costo = DataValidation(
-                type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$G$2:$G${len(productos) + 1}",
-                allow_blank=True,
-            )
-            dv_costo.error = "Selecciona un costo del catálogo o deja la celda vacía."
-            dv_costo.errorTitle = "Costo no válido"
-            dv_costo.showErrorMessage = True
-            validaciones.append((dv_costo, f"G2:G{ultima}"))
 
         for dv, rango in validaciones:
             hoja.add_data_validation(dv)
