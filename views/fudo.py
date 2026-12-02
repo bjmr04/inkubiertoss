@@ -5,9 +5,6 @@ from datetime import timedelta
 import pandas as pd
 import streamlit as st
 from core.tiempo import hoy_chile
-from core.exceptions import AuthorizationError
-from data.errors import ErrorDatos
-from data.fudo import inspeccionar_archivo
 from data.permisos import ADMINISTRADOR
 from ui.format import fmt_cantidad, fmt_clp
 from ui.layout import metric_grid, page_header
@@ -154,12 +151,18 @@ def _importar_horario(user):
     if archivo is None:
         return
     contenido = archivo.getvalue()
+    from io import BytesIO
+    from data.permisos import exigir_admin
     try:
-        inspeccion = inspeccionar_archivo(contenido, archivo.name, usuario=user)
-    except (ErrorDatos, AuthorizationError) as exc:
-        st.error(str(getattr(exc, "mensaje", exc)))
+        exigir_admin(user)
+        if not contenido or len(contenido) > 25 * 1024 * 1024:
+            st.error("El reporte debe contener datos y no superar los 25 MB.")
+            return
+        hojas = pd.ExcelFile(BytesIO(contenido)).sheet_names
+    except Exception:
+        st.error("No se pudo leer el archivo Excel. Comprueba que sea un reporte FUDO válido.")
         return
-    if "Evolución de ventas" not in (inspeccion.get("hojas") or []):
+    if "Evolución de ventas" not in hojas:
         st.error("Este archivo no contiene la hoja Evolución de ventas. Verifica que sea el reporte original de FUDO.")
         return
     firma = hashlib.sha256(contenido).hexdigest()[:12]
