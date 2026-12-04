@@ -206,7 +206,10 @@ def _render_desgloses(contenido, nombre, firma, user):
     st.caption(f"Desgloses nuevos: {len(nuevos)} · Duplicados: {duplicados} · Conflictos: {len(conflictos)}")
     if conflictos:
         st.error("Hay registros con la misma fecha y categoría, pero valores diferentes. No se importarán los desgloses.")
-        st.dataframe(pd.DataFrame(conflictos), hide_index=True)
+        conflictos_vista = pd.DataFrame(conflictos)
+        if "fecha" in conflictos_vista.columns:
+            conflictos_vista["fecha"] = conflictos_vista["fecha"].map(fmt_fecha)
+        st.dataframe(conflictos_vista, hide_index=True)
         return
     if not nuevos:
         st.info("Los desgloses ya están importados. No se duplicarán.")
