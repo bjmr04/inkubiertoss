@@ -14,7 +14,7 @@ def consultar_conciliacion(desde=None, hasta=None):
         while True:
             q = client.table(tabla).select(campos)
             if not todo:
-                fin = hasta + timedelta(days=1) if tabla == "hecho_venta_resumen_fudo" else hasta
+                fin = hasta + timedelta(days=1) if tabla == "hecho_reporte_ventas_fudo" else hasta
                 q = q.gte("fecha_venta", desde.isoformat()).lte("fecha_venta", fin.isoformat())
             for campo in orden:
                 q = q.order(campo)
@@ -24,7 +24,7 @@ def consultar_conciliacion(desde=None, hasta=None):
                 return filas
     if True:
         client = VentasFudoRepository().client
-        horario = consultar("hecho_venta_resumen_fudo", "fecha_venta,hora,total_venta", ["fecha_venta", "hora"])
+        horario = consultar("hecho_reporte_ventas_fudo", "fecha_venta,hora,total_venta", ["fecha_venta", "hora"])
         detalle = consultar("hecho_venta_fudo", "id_venta_fudo,fecha_venta,total_venta,cantidad_total,id_producto_relacionado", ["fecha_venta", "id_venta_fudo"])
         productos = {str(p["id_producto"]): p for p in listar_productos(solo_activos=False)}
         h, d = defaultdict(Decimal), defaultdict(Decimal)
