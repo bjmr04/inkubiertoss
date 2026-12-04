@@ -7,6 +7,7 @@ modifica nada.
 from __future__ import annotations
 
 import math
+import os
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -36,6 +37,20 @@ def _movimientos_snapshot() -> List[Dict[str, Any]]:
 
 @cache_datos(ttl=REFRESCO_SEGUNDOS)
 def _resumen_snapshot() -> Dict[Tuple[int, int], Dict[str, float]]:
+    # Activación explícita únicamente en el entorno de pruebas.
+    # Por defecto se mantiene la implementación original.
+    if os.getenv("INK_STOCK_SQL_TEST", "").strip() == "1":
+        try:
+            filas = MovimientosRepository().resumen_stock_sql()
+            return {
+                (int(fila["id_producto"]), int(fila["id_area"])): {
+                    campo: float(fila.get(campo) or 0)
+                    for campo in ("stock", *CONTADORES)
+                }
+                for fila in filas
+            }
+        except Exception as exc:
+            raise como_error(exc) from exc
     return resumir_movimientos(_movimientos_snapshot())
 
 
