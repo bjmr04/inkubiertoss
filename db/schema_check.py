@@ -42,12 +42,6 @@ EXPECTED_SCHEMA = {
         "rut_proveedor", "id_evento", "cantidad",
         "costo_unitario", "observacion", "fecha_hora_registro"
     ],
-    "hecho_venta_fudo": [
-        "id_venta_fudo", "fecha_venta", "id_evento", "origen_archivo",
-        "datos_raw", "total_venta", "cantidad_total",
-        "producto_identificado", "id_producto_relacionado",
-        "importado_por", "fecha_importacion", "hash_registro"
-    ],
 }
 
 FORBIDDEN_COLUMNS = {
