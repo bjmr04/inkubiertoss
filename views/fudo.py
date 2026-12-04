@@ -31,7 +31,7 @@ def _render_resumen_horario(contenido, nombre, user, firma):
         existentes = {}
         inicio = 0
         while True:
-            lote = (client.table("hecho_venta_resumen_fudo")
+            lote = (client.table("hecho_reporte_ventas_fudo")
                     .select("fecha_venta,hora,total_venta,cantidad_operaciones")
                     .gte("fecha_venta", min(r["fecha"] for r in registros))
                     .lte("fecha_venta", max(r["fecha"] for r in registros))
@@ -91,7 +91,7 @@ def _render_resumen_horario(contenido, nombre, user, firma):
     if st.button("Importar reporte horario", disabled=not confirmado, key="horario_importar_" + firma):
         try:
             exigir_admin(user)
-            client.table("hecho_venta_resumen_fudo").insert(nuevos).execute()
+            client.table("hecho_reporte_ventas_fudo").insert(nuevos).execute()
         except Exception:
             st.error("No se pudo confirmar la importación. Revisa nuevamente el archivo; no se sobrescriben registros existentes.")
             return
@@ -116,7 +116,7 @@ def _render_historial_horario() -> None:
     try:
         client = get_supabase_client()
         while True:
-            q = client.table("hecho_venta_resumen_fudo").select(
+            q = client.table("hecho_reporte_ventas_fudo").select(
                 "fecha_venta,hora,dia_semana,total_venta,cantidad_operaciones"
             )
             if not todo:
