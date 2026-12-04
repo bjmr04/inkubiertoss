@@ -67,7 +67,7 @@ def _costos_por_jornada(desde=None, hasta=None):
     resumen = {}
     inicio = 0
     while True:
-        consulta = client.table("vista_costos_por_jornada_comercial").select(
+        consulta = client.table("vista_costos_jornada_simple").select(
             "jornada_comercial,clasificacion_costo,costo_jornada_clp"
         ).not_.is_("jornada_comercial", "null")
         if desde is not None:
