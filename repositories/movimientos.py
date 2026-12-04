@@ -128,6 +128,14 @@ class MovimientosRepository(BaseRepository):
 
         return filas
     
+    def resumen_stock_sql(self) -> List[Dict]:
+        """Resumen de inventario en PostgreSQL (solo prueba con rol servidor).
+
+        La función RPC no se expone a anon ni authenticated.
+        """
+        response = self.client.rpc("resumen_inventario_optimizado_test").execute()
+        return response.data or []
+
     def get_all_con_relaciones(self) -> List[Dict]:
         """Get all movements with related data (sin datos sensibles del usuario)."""
         response = self.client.table(self.table_name).select(
