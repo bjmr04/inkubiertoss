@@ -23,7 +23,7 @@ def _ventas_horarias(desde, hasta):
     filas = []
     inicio = 0
     while True:
-        consulta = client.table("hecho_venta_resumen_fudo").select(
+        consulta = client.table("hecho_reporte_ventas_fudo").select(
             "fecha_venta,hora,total_venta,cantidad_operaciones"
         )
         if desde is not None:
