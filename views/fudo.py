@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 from core.tiempo import hoy_chile
 from data.permisos import ADMINISTRADOR
-from ui.format import fmt_cantidad, fmt_clp
+from ui.format import fmt_cantidad, fmt_clp, fmt_fecha
 from ui.layout import metric_grid, page_header
 from ui.state import go, render_flash
 
@@ -75,10 +75,14 @@ def _render_resumen_horario(contenido, nombre, user, firma):
     ])
     vista = pd.DataFrame(registros)
     vista.insert(1, "día_semana", pd.to_datetime(vista["fecha"]).dt.day_name().map({"Monday":"lunes","Tuesday":"martes","Wednesday":"miércoles","Thursday":"jueves","Friday":"viernes","Saturday":"sábado","Sunday":"domingo"}))
+    vista["fecha"] = vista["fecha"].map(fmt_fecha)
     st.dataframe(vista, hide_index=True)
     if conflictos:
         st.error("Existen fechas y horas con montos o cantidades diferentes. No se importará el archivo hasta revisar las diferencias.")
-        st.dataframe(pd.DataFrame(conflictos), hide_index=True)
+        conflictos_vista = pd.DataFrame(conflictos)
+        if "fecha" in conflictos_vista.columns:
+            conflictos_vista["fecha"] = conflictos_vista["fecha"].map(fmt_fecha)
+        st.dataframe(conflictos_vista, hide_index=True)
         return
     if not nuevos:
         st.info("Todos los registros ya existen. No se agregaron ventas.")
@@ -126,8 +130,8 @@ def _render_historial_horario() -> None:
             fecha = date.fromisoformat(str(f["fecha_venta"])[:10])
             hora = int(f["hora"])
             jornada = fecha - timedelta(days=1) if hora < 6 else fecha
-            datos.append({"Fecha FUDO": fecha.isoformat(), "Día de la semana": f.get("dia_semana") or ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][fecha.weekday()], "Hora": f"{hora:02d}:00",
-                          "Jornada comercial": jornada.isoformat(),
+            datos.append({"Fecha FUDO": fecha, "Día de la semana": f.get("dia_semana") or ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][fecha.weekday()], "Hora": f"{hora:02d}:00",
+                          "Jornada comercial": jornada,
                           "Ingresos CLP": Decimal(str(f["total_venta"])),
                           "Operaciones": int(f["cantidad_operaciones"]) if f["cantidad_operaciones"] is not None else None})
     except Exception:
@@ -142,6 +146,8 @@ def _render_historial_horario() -> None:
         {"label": "Registros horarios", "value": fmt_cantidad(len(datos)), "tone": "green"},
     ])
     df = pd.DataFrame(datos).sort_values(["Fecha FUDO", "Hora"], ascending=False)
+    df["Fecha FUDO"] = df["Fecha FUDO"].map(fmt_fecha)
+    df["Jornada comercial"] = df["Jornada comercial"].map(fmt_fecha)
     st.dataframe(df, hide_index=True, width="stretch")
     st.download_button("Descargar historial horario CSV", df.to_csv(index=False).encode("utf-8-sig"),
                        "historial_fudo_horario.csv", "text/csv", key="hist_hora_csv")
@@ -192,7 +198,9 @@ def _render_desgloses(contenido, nombre, firma, user):
         if filas:
             tabla = pd.DataFrame(filas)
             columnas = ["fecha", "dia_semana", "medio_pago" if hoja == "Medios de pago" else "usuario_camarero", "ventas", "cantidad_ventas" if hoja == "Medios de pago" else "cantidad_productos"]
-            st.dataframe(tabla[columnas], hide_index=True, use_container_width=True)
+            tabla_vista = tabla[columnas].copy()
+            tabla_vista["fecha"] = tabla_vista["fecha"].map(fmt_fecha)
+            st.dataframe(tabla_vista, hide_index=True, use_container_width=True)
         else:
             st.caption("Sin registros.")
     st.caption(f"Desgloses nuevos: {len(nuevos)} · Duplicados: {duplicados} · Conflictos: {len(conflictos)}")
