@@ -40,6 +40,13 @@ def _resumen_snapshot() -> Dict[Tuple[int, int], Dict[str, float]]:
     # Activación explícita únicamente en el entorno de pruebas.
     # Por defecto se mantiene la implementación original.
     if os.getenv("INK_STOCK_SQL_TEST", "").strip() == "1":
+        # Evita activar por accidente una RPC experimental en producción.
+        from config.settings import get_settings
+        settings = get_settings(use_streamlit=True)
+        if "drejfgirocmqyumugmxr.supabase.co" not in settings.supabase_url.lower():
+            raise ErrorDatos("La optimización SQL experimental solo está permitida en la base de pruebas.")
+        if not settings.supabase_service_role_key:
+            raise ErrorDatos("La optimización SQL requiere la clave de servicio en el servidor de pruebas.")
         try:
             filas = MovimientosRepository().resumen_stock_sql()
             return {
