@@ -171,7 +171,7 @@ def render_rentabilidad() -> None:
         merma = desglose["Merma"] if desglose is not None else None
         costo_total = consumo + merma if desglose is not None else None
         filas_evento.append({
-            "Jornada": fecha.isoformat(),
+            "Jornada": fecha.strftime("%d/%m/%Y"),
             "Artistas": " / ".join(str(e.get("nombre_artista") or "Sin nombre") for e in grupo),
             "Ingresos ($ CLP)": _clp(ingreso) if ingreso is not None else "Sin datos",
             "Consumos ($ CLP)": _clp(consumo) if consumo is not None else "Sin datos",
