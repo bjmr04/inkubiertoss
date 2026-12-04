@@ -52,13 +52,13 @@ HOJA_CATALOGOS = "Catálogos"
 
 COLUMNAS = (
     "fecha",
+    "hora",
     "producto",
     "area",
     "tipo_movimiento",
     "cantidad",
     "costo_unitario",
     "proveedor",
-    "documento",
     "observacion",
 )
 COLUMNAS_OBLIGATORIAS = ("fecha", "producto", "area", "cantidad")
@@ -66,18 +66,18 @@ COLUMNAS_OPCIONALES = (
     "tipo_movimiento",
     "costo_unitario",
     "proveedor",
-    "documento",
     "observacion",
+    "hora",
 )
 ETIQUETAS_COLUMNA = {
-    "fecha": "Fecha",
+    "fecha": "Fecha (DD/MM/AAAA)",
     "producto": "Producto",
     "area": "Área",
     "tipo_movimiento": "Tipo de movimiento",
     "cantidad": "Cantidad",
     "costo_unitario": "Costo unitario (CLP)",
     "proveedor": "Proveedor",
-    "documento": "Documento",
+    "hora": "Hora real (HH:MM)",
     "observacion": "Observación",
 }
 MAX_FILAS = 5000
@@ -99,6 +99,7 @@ _ALIAS_COLUMNAS = {
     "cantidad": {"cantidad", "cantidad_movimiento", "cantidad_entrada"},
     "costo_unitario": {"costo_unitario", "costo_unitario_clp", "costo"},
     "proveedor": {"proveedor", "nombre_proveedor"},
+    "hora": {"hora", "hora_movimiento", "hora_real"},
     "documento": {"documento", "documento_referencia", "n_documento", "numero_documento"},
     "observacion": {"observacion", "detalle", "comentario"},
     "rut_usuario": {"rut_usuario", "rut", "rut_del_usuario", "usuario_rut"},
@@ -311,7 +312,12 @@ class ImportacionInventarioService:
         hoja.row_dimensions[1].height = 24
         for fila in range(2, MAX_FILAS + 2):
             hoja.cell(row=fila, column=1).number_format = "DD-MM-YYYY"
-            hoja.cell(row=fila, column=6).number_format = "#,##0.00"
+            hoja.cell(row=fila, column=7).number_format = "#,##0.00"
+            hoja.cell(row=fila, column=2).number_format = "HH:MM"
+            hoja.cell(row=fila, column=7).value = (
+                f'=IF(C{fila}="","",IFERROR(VLOOKUP(C{fila},'
+                f"'Catálogos'!$A$2:$B$1000,2,FALSE),\"\") )"
+            )
 
     def _escribir_listas(
         self,
@@ -322,60 +328,37 @@ class ImportacionInventarioService:
         tipos: List[Dict[str, Any]],
     ) -> None:
         hoja = libro.create_sheet(HOJA_CATALOGOS)
-        encabezados = (
-            "Producto",
-            "Área",
-            "Proveedor",
-            "RUT proveedor",
-            "Tipo de movimiento",
-            "Factor de stock",
-        )
-        for indice, titulo in enumerate(encabezados, start=1):
+        encabezados = {
+            1: "Producto",
+            2: "Costo base (CLP)",
+            4: "Área",
+            6: "Tipo de movimiento",
+            7: "Factor de stock",
+            10: "Proveedor",
+            11: "RUT proveedor",
+        }
+        for indice, titulo in encabezados.items():
             celda = hoja.cell(row=1, column=indice, value=titulo)
             celda.font = Font(bold=True)
             hoja.column_dimensions[celda.column_letter].width = 30
 
-        maximo = max(
-            len(productos), len(areas), len(proveedores), len(tipos), 1
-        )
+        for separador in ("C", "E", "H", "I"):
+            hoja.column_dimensions[separador].width = 8
+
+        maximo = max(len(productos), len(areas), len(proveedores), len(tipos), 1)
         for posicion in range(maximo):
             fila = posicion + 2
             if posicion < len(productos):
-                hoja.cell(
-                    row=fila,
-                    column=1,
-                    value=str(productos[posicion].get("nombre_producto") or ""),
-                )
+                hoja.cell(row=fila, column=1, value=str(productos[posicion].get("nombre_producto") or ""))
+                hoja.cell(row=fila, column=2, value=float(productos[posicion].get("costo_base") or 0)).number_format = "#,##0.00"
             if posicion < len(areas):
-                hoja.cell(
-                    row=fila,
-                    column=2,
-                    value=str(areas[posicion].get("nombre_area") or ""),
-                )
-            if posicion < len(proveedores):
-                hoja.cell(
-                    row=fila,
-                    column=3,
-                    value=str(
-                        proveedores[posicion].get("nombre_proveedor") or ""
-                    ),
-                )
-                hoja.cell(
-                    row=fila,
-                    column=4,
-                    value=str(proveedores[posicion].get("rut_proveedor") or ""),
-                )
+                hoja.cell(row=fila, column=4, value=str(areas[posicion].get("nombre_area") or ""))
             if posicion < len(tipos):
-                hoja.cell(
-                    row=fila,
-                    column=5,
-                    value=str(tipos[posicion].get("tipo_movimiento") or ""),
-                )
-                hoja.cell(
-                    row=fila,
-                    column=6,
-                    value=tipos[posicion].get("factor_stock"),
-                )
+                hoja.cell(row=fila, column=6, value=str(tipos[posicion].get("tipo_movimiento") or ""))
+                hoja.cell(row=fila, column=7, value=tipos[posicion].get("factor_stock"))
+            if posicion < len(proveedores):
+                hoja.cell(row=fila, column=10, value=str(proveedores[posicion].get("nombre_proveedor") or ""))
+                hoja.cell(row=fila, column=11, value=str(proveedores[posicion].get("rut_proveedor") or ""))
 
     def _escribir_instrucciones(
         self,
@@ -398,7 +381,8 @@ class ImportacionInventarioService:
             "También se acepta el reporte «Movimientos_Registrados_App» con sus columnas.",
             "No cambies los encabezados ni agregues filas de ejemplo a la hoja Movimientos.",
             "Los productos, áreas, tipos y proveedores se eligen de las listas desplegables.",
-            "El costo unitario puede quedar vacío: se usará el costo base del producto.",
+            "El costo unitario tiene una lista de costos base; si queda vacío se usará el costo base del producto elegido.",
+            "Indica la hora real (HH:MM) para calcular la jornada; archivos antiguos sin hora siguen siendo aceptados.",
             "Las columnas stock_resultante y costo_total se ignoran: se recalculan.",
             "Si el archivo trae rut_usuario distinto a tu sesión, el movimiento se atribuye a ti.",
             "Nada se guarda hasta que confirmes la importación en la aplicación.",
@@ -458,16 +442,16 @@ class ImportacionInventarioService:
                 "Si se informa, debe existir y estar activo.",
             ),
             (
-                "documento",
-                "No",
-                "Texto",
-                "Se guarda como referencia dentro de la observación.",
+                "hora",
+                "No (archivos antiguos)",
+                "HH:MM",
+                "Hora real local de Chile; sin ella no se calcula jornada.",
             ),
             (
                 "observacion",
                 "No",
                 "Texto",
-                "Se conserva junto con el documento y el marcador interno.",
+                "Se conserva junto con el marcador interno.",
             ),
         ]
         for desplazamiento, fila_datos in enumerate(detalle, start=1):
@@ -525,28 +509,28 @@ class ImportacionInventarioService:
                 formula1=f"='{HOJA_CATALOGOS}'!$A$2:$A${len(productos) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"B2:B{ultima}"))
+            validaciones.append((dv, f"C2:C{ultima}"))
         if areas:
             dv = DataValidation(
                 type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$B$2:$B${len(areas) + 1}",
-                allow_blank=True,
-            )
-            validaciones.append((dv, f"C2:C{ultima}"))
-        if tipos:
-            dv = DataValidation(
-                type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$E$2:$E${len(tipos) + 1}",
+                formula1=f"='{HOJA_CATALOGOS}'!$D$2:$D${len(areas) + 1}",
                 allow_blank=True,
             )
             validaciones.append((dv, f"D2:D{ultima}"))
+        if tipos:
+            dv = DataValidation(
+                type="list",
+                formula1=f"='{HOJA_CATALOGOS}'!$F$2:$F${len(tipos) + 1}",
+                allow_blank=True,
+            )
+            validaciones.append((dv, f"E2:E{ultima}"))
         if proveedores:
             dv = DataValidation(
                 type="list",
-                formula1=f"='{HOJA_CATALOGOS}'!$C$2:$C${len(proveedores) + 1}",
+                formula1=f"='{HOJA_CATALOGOS}'!$J$2:$J${len(proveedores) + 1}",
                 allow_blank=True,
             )
-            validaciones.append((dv, f"G2:G{ultima}"))
+            validaciones.append((dv, f"H2:H{ultima}"))
 
         dv_fecha = DataValidation(
             type="date",
@@ -563,15 +547,7 @@ class ImportacionInventarioService:
             formula1="0",
             allow_blank=True,
         )
-        validaciones.append((dv_cantidad, f"E2:E{ultima}"))
-
-        dv_costo = DataValidation(
-            type="decimal",
-            operator="greaterThanOrEqual",
-            formula1="0",
-            allow_blank=True,
-        )
-        validaciones.append((dv_costo, f"F2:F{ultima}"))
+        validaciones.append((dv_cantidad, f"F2:F{ultima}"))
 
         for dv, rango in validaciones:
             hoja.add_data_validation(dv)
@@ -1048,7 +1024,24 @@ class ImportacionInventarioService:
                             f"El proveedor «{proveedor_texto}» está inactivo."
                         )
 
-            documento = _texto(datos.get("documento"))
+            hora_cruda = datos.get("hora")
+            hora_real = None
+            if not _vacio(hora_cruda):
+                try:
+                    from datetime import time as tipo_hora
+                    if isinstance(hora_cruda, datetime):
+                        hora_real = hora_cruda.time()
+                    elif isinstance(hora_cruda, tipo_hora):
+                        hora_real = hora_cruda
+                    elif isinstance(hora_cruda, (int, float)) and 0 <= float(hora_cruda) < 1:
+                        minutos = round(float(hora_cruda) * 1440) % 1440
+                        hora_real = tipo_hora(minutos // 60, minutos % 60)
+                    else:
+                        hora_real = datetime.strptime(str(hora_cruda).strip(), "%H:%M").time()
+                except (ValueError, TypeError, OverflowError):
+                    errores_fila.append("Hora inválida: usa HH:MM (por ejemplo 01:30).")
+            hora_texto = hora_real.strftime("%H:%M") if hora_real else ""
+            documento = ""  # Campo retirado; se ignora en archivos antiguos.
             observacion = _texto(datos.get("observacion"))
             evento = _texto(datos.get("evento"))
             id_fecha = ids_fecha.get(fecha_texto) if fecha_texto else None
@@ -1082,6 +1075,7 @@ class ImportacionInventarioService:
                 json.dumps(
                     [
                         fecha_texto,
+                        hora_texto,
                         int(producto.get("id_producto")) if producto else None,
                         int(area.get("id_area")) if area else None,
                         int(tipo.get("id_tipo_movimiento")) if tipo else None,
@@ -1125,6 +1119,7 @@ class ImportacionInventarioService:
                         numero, "duplicado", fecha_texto, producto_texto,
                         area_texto, cantidad, costo, proveedor_texto, detalle,
                         tipo=tipo_nombre, responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                     )
                 )
                 continue
@@ -1148,6 +1143,7 @@ class ImportacionInventarioService:
                         numero, "duplicado", fecha_texto, producto_texto,
                         area_texto, cantidad, costo, proveedor_texto, detalle,
                         tipo=tipo_nombre, responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                     )
                 )
                 continue
@@ -1168,6 +1164,7 @@ class ImportacionInventarioService:
                         numero, "error", fecha_texto, producto_texto,
                         area_texto, cantidad, costo, proveedor_texto, detalle,
                         tipo=tipo_nombre, responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                     )
                 )
                 continue
@@ -1210,6 +1207,7 @@ class ImportacionInventarioService:
                             area_texto, cantidad, costo, proveedor_texto,
                             detalle, tipo=tipo_nombre,
                             responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                         )
                     )
                     continue
@@ -1224,6 +1222,7 @@ class ImportacionInventarioService:
                     area_texto, cantidad, costo, proveedor_texto,
                     detalle_valido, tipo=tipo_nombre,
                     responsable=responsable,
+                        hora=hora_texto, observacion=observacion,
                 )
             )
 
@@ -1233,6 +1232,7 @@ class ImportacionInventarioService:
                         "marcador": marcador,
                         "payload": {
                             "id_fecha": id_fecha,
+                            "fecha_hora_movimiento": f"{fecha_texto}T{hora_texto}:00" if hora_texto else None,
                             "id_producto": int(producto["id_producto"]),
                             "id_area": int(area["id_area"]),
                             "id_tipo_movimiento": int(
@@ -1290,6 +1290,8 @@ class ImportacionInventarioService:
         *,
         tipo: str = "",
         responsable: str = "",
+        hora: str = "",
+        observacion: str = "",
     ) -> Dict[str, Any]:
         return {
             "registro": numero,
@@ -1301,6 +1303,8 @@ class ImportacionInventarioService:
             "cantidad": cantidad,
             "costo_unitario": costo,
             "proveedor": proveedor or "—",
+            "hora": hora or "—",
+            "observacion": observacion or "—",
             "responsable": responsable or "—",
             "detalle": detalle or "—",
         }

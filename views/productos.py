@@ -7,6 +7,11 @@ calcula desde los movimientos de inventario.
 from __future__ import annotations
 
 import unicodedata
+from io import BytesIO
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.workbook.defined_name import DefinedName
 from html import escape
 from typing import Any, Dict, List, Optional
 
@@ -52,10 +57,34 @@ def _orden(fila: Dict[str, Any]) -> tuple:
 
 
 def _categorias(productos: List[Dict[str, Any]]) -> List[str]:
-    return sorted(
-        {_categoria(fila) for fila in productos},
-        key=lambda valor: (valor.casefold(), valor),
-    )
+    """Opciones únicas; diferencias de tildes/capitalización no duplican."""
+    unicas: Dict[str, str] = {}
+    for fila in productos:
+        valor = _categoria(fila)
+        if valor == SIN_CATEGORIA:
+            continue
+        clave = _normalizar(valor)
+        unicas.setdefault(clave, valor.title() if valor == valor.lower() else valor)
+    return sorted(unicas.values(), key=_normalizar)
+
+
+def _unidades(productos: List[Dict[str, Any]]) -> List[str]:
+    """Unidades existentes y opciones comunes, sin duplicados por escritura."""
+    comunes = ["Unidad", "kg", "L"]
+    unicas = {_normalizar(valor): valor for valor in comunes}
+    equivalencias = {
+        "unidades": "Unidad", "un": "Unidad",
+        "kilogramo": "kg", "kilogramos": "kg",
+        "kilo": "kg", "kilos": "kg", "litro": "L", "litros": "L",
+        "lt": "L", "lts": "L",
+    }
+    for fila in productos:
+        valor = " ".join(str(fila.get("unidad_medida") or "").split())
+        if not valor:
+            continue
+        canonica = equivalencias.get(_normalizar(valor), valor)
+        unicas.setdefault(_normalizar(canonica), canonica)
+    return sorted(unicas.values(), key=_normalizar)
 
 
 def filtrar_productos(
@@ -101,7 +130,7 @@ def _metricas(productos: List[Dict[str, Any]]) -> None:
     total = len(productos)
     activos = sum(1 for fila in productos if fila.get("activo"))
     inactivos = total - activos
-    categorias = len({_categoria(fila) for fila in productos} - {SIN_CATEGORIA})
+    categorias = len({_normalizar(_categoria(fila)) for fila in productos} - {_normalizar(SIN_CATEGORIA)})
 
     metric_grid(
         [
@@ -177,7 +206,7 @@ def _formulario_producto(
     identificador = int(producto["id_producto"]) if producto else "nuevo"
     clave = f"prod_form_{'editar' if editar else 'nuevo'}_{identificador}"
 
-    with st.form(key=clave, clear_on_submit=not editar):
+    with st.container():
         col_izquierda, col_derecha = st.columns(2, gap="large")
         with col_izquierda:
             nombre = st.text_input(
@@ -187,20 +216,52 @@ def _formulario_producto(
                 key=f"{clave}_nombre",
                 help="Obligatorio, entre 2 y 150 caracteres.",
             )
-            categoria = st.text_input(
+            existentes = _categorias(listar_productos_admin(usuario=usuario))
+            anterior = str(producto.get("categoria") or "").strip() if producto else ""
+            opciones = ["Sin categoría"] + existentes + ["+ Crear nueva categoría"]
+            valor_inicial = next(
+                (op for op in existentes if _normalizar(op) == _normalizar(anterior)),
+                "Sin categoría" if not anterior else "+ Crear nueva categoría",
+            )
+            seleccion = st.selectbox(
                 "Categoría",
-                value=str(producto.get("categoria") or "") if producto else "",
-                max_chars=100,
-                key=f"{clave}_categoria",
-                help="Opcional. Se usa para filtrar y agrupar.",
+                opciones,
+                index=opciones.index(valor_inicial),
+                key=f"{clave}_categoria_opcion",
+                help="Selecciona una existente para evitar categorías duplicadas.",
             )
-            unidad = st.text_input(
+            if seleccion == "+ Crear nueva categoría":
+                categoria = st.text_input(
+                    "Nombre de nueva categoría",
+                    value=anterior if valor_inicial == "+ Crear nueva categoría" else "",
+                    max_chars=100,
+                    key=f"{clave}_categoria_nueva",
+                )
+            else:
+                categoria = "" if seleccion == "Sin categoría" else seleccion
+            unidades = _unidades(listar_productos_admin(usuario=usuario))
+            unidad_anterior = str(producto.get("unidad_medida") or "").strip() if producto else ""
+            opciones_unidad = unidades + ["+ Crear nueva unidad"]
+            unidad_inicial = next(
+                (op for op in unidades if _normalizar(op) == _normalizar(unidad_anterior)),
+                "+ Crear nueva unidad" if unidad_anterior else "Unidad",
+            )
+            seleccion_unidad = st.selectbox(
                 "Unidad de medida",
-                value=str(producto.get("unidad_medida") or "") if producto else "",
-                max_chars=50,
-                key=f"{clave}_unidad",
-                help="Obligatoria. Ejemplos: UN, KG, LT, CAJA.",
+                opciones_unidad,
+                index=opciones_unidad.index(unidad_inicial),
+                key=f"{clave}_unidad_opcion",
+                help="Selecciona una unidad existente o crea una nueva. No se convierten cantidades automáticamente.",
             )
+            if seleccion_unidad == "+ Crear nueva unidad":
+                unidad = st.text_input(
+                    "Nombre de nueva unidad",
+                    value=unidad_anterior if unidad_inicial == "+ Crear nueva unidad" else "",
+                    max_chars=50,
+                    key=f"{clave}_unidad_nueva",
+                )
+            else:
+                unidad = seleccion_unidad
         with col_derecha:
             costo = st.number_input(
                 "Costo base (CLP)",
@@ -236,7 +297,7 @@ def _formulario_producto(
                 "de Inventario."
             )
 
-        enviado = st.form_submit_button(
+        enviado = st.button(
             "Guardar cambios" if editar else "Registrar producto",
             type="primary",
             width="stretch",
@@ -344,6 +405,168 @@ def _panel_estado(productos: List[Dict[str, Any]], usuario: Dict[str, Any]) -> N
         st.rerun()
 
 
+
+def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = "Productos"
+    catalogos = libro.create_sheet("Catálogos")
+    instrucciones = libro.create_sheet("Instrucciones")
+
+    titulos = ["Nombre del producto", "Categoría", "Unidad de medida", "Costo base (CLP)", "Stock mínimo", "Stock máximo"]
+    hoja.append(titulos)
+    hoja.freeze_panes = "A2"
+    hoja.sheet_view.showGridLines = True
+    for columna, ancho in {"A": 37, "B": 28, "C": 23, "D": 23, "E": 19, "F": 19}.items():
+        hoja.column_dimensions[columna].width = ancho
+
+    categorias = _categorias(existentes)
+    unidades = _unidades(existentes)
+    catalogos["A1"] = "Categoría"
+    catalogos["C1"] = "Unidad de medida"
+    catalogos.column_dimensions["A"].width = 32
+    catalogos.column_dimensions["B"].width = 8
+    catalogos.column_dimensions["C"].width = 8
+    catalogos.column_dimensions["C"].width = 28
+    catalogos.sheet_view.showGridLines = True
+    for numero, valor in enumerate(categorias, 2):
+        catalogos.cell(numero, 1, valor)
+    for numero, valor in enumerate(unidades, 2):
+        catalogos.cell(numero, 3, valor)
+
+    # Nombres definidos: las validaciones entre hojas funcionan en Excel.
+    if categorias:
+        libro.defined_names.add(DefinedName("CategoriasProducto", attr_text=f"'Catálogos'!$A$2:$A${len(categorias)+1}"))
+        validacion = DataValidation(type="list", formula1="CategoriasProducto", allow_blank=True)
+        validacion.error = "Selecciona una categoría de la lista."
+        validacion.errorTitle = "Categoría no válida"
+        validacion.showErrorMessage = True
+        validacion.errorStyle = "stop"
+        hoja.add_data_validation(validacion)
+        validacion.add("B2:B501")
+    if unidades:
+        libro.defined_names.add(DefinedName("UnidadesProducto", attr_text=f"'Catálogos'!$C$2:$C${len(unidades)+1}"))
+        validacion = DataValidation(type="list", formula1="UnidadesProducto", allow_blank=False)
+        validacion.error = "Selecciona una unidad de la lista."
+        validacion.errorTitle = "Unidad no válida"
+        validacion.showErrorMessage = True
+        validacion.errorStyle = "stop"
+        hoja.add_data_validation(validacion)
+        validacion.add("C2:C501")
+
+    for letra in ("D", "E", "F"):
+        validacion = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True)
+        validacion.showErrorMessage = True
+        validacion.error = "Ingresa un número igual o mayor que cero."
+        hoja.add_data_validation(validacion)
+        validacion.add(f"{letra}2:{letra}501")
+    for fila in range(2, 502):
+        hoja.cell(fila, 4).number_format = '#,##0.00'
+        hoja.cell(fila, 5).number_format = '#,##0.00'
+        hoja.cell(fila, 6).number_format = '#,##0.00'
+
+    instrucciones.column_dimensions["A"].width = 30
+    instrucciones.column_dimensions["B"].width = 100
+    instrucciones.append(["Campo", "Instrucción"])
+    filas = [
+        ("Nombre del producto", "Obligatorio. Escribe un nombre nuevo, no repetido en el catálogo."),
+        ("Categoría", "Selecciona una categoría del desplegable. Las opciones están en la hoja Catálogos."),
+        ("Unidad de medida", "Selecciona una unidad del desplegable. Las opciones están en la hoja Catálogos."),
+        ("Costo base (CLP)", "Costo por unidad en pesos chilenos. Usa un número igual o mayor que cero."),
+        ("Stock mínimo", "Umbral para alertas. Puede ser cero."),
+        ("Stock máximo", "Máximo de referencia. Cero significa sin máximo configurado."),
+        ("Importación", "Completa una fila por producto. No cambies los encabezados ni agregues productos duplicados."),
+        ("Nuevas categorías o unidades", "Si necesitas una opción nueva, créala primero en el formulario Productos de la aplicación y descarga otra plantilla."),
+        ("Existencias", "Importar productos no crea stock: las existencias se registran en Movimientos."),
+    ]
+    for fila in filas:
+        instrucciones.append(fila)
+    instrucciones.freeze_panes = "A2"
+    instrucciones.sheet_view.showGridLines = True
+
+    vino = "800020"
+    for ws, columnas in ((hoja, 6), (catalogos, 4), (instrucciones, 2)):
+        for celda in ws[1][:columnas]:
+            if celda.value is not None:
+                celda.fill = PatternFill("solid", fgColor=vino)
+                celda.font = Font(bold=True, color="FFFFFF")
+                celda.alignment = Alignment(vertical="center")
+        ws.row_dimensions[1].height = 25
+
+    salida = BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+def _importar_productos_excel(usuario: Dict[str, Any], existentes: List[Dict[str, Any]]) -> None:
+    st.markdown("**Importar productos desde Excel**")
+    with st.expander("Carga masiva de productos", expanded=False):
+        st.caption("Crea productos nuevos, sin modificar los existentes ni generar stock. Revisa la vista previa antes de confirmar.")
+        st.download_button("Descargar plantilla de productos", _plantilla_productos(existentes), "plantilla_productos.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        archivo = st.file_uploader("Archivo Excel de productos", type=["xlsx"], key="prod_importar_excel")
+        if archivo is None:
+            return
+        try:
+            libro = load_workbook(BytesIO(archivo.getvalue()), read_only=True, data_only=True)
+            hoja = libro["Productos"] if "Productos" in libro.sheetnames else libro.active
+            encabezados = [str(c.value or "").strip().casefold() for c in next(hoja.iter_rows(min_row=1, max_row=1))]
+            esperados = ["nombre del producto", "categoría", "unidad de medida", "costo base (clp)", "stock mínimo", "stock máximo"]
+            if encabezados[:6] != esperados:
+                st.error("Las columnas no coinciden con la plantilla. Descarga la plantilla actual.")
+                libro.close()
+                return
+            nombres = {_normalizar(f.get("nombre_producto")) for f in existentes}
+            nuevos = set()
+            registros = []
+            errores = []
+            for numero, celdas in enumerate(hoja.iter_rows(min_row=2, values_only=True), start=2):
+                valores = list(celdas[:6])
+                if not any(v is not None and str(v).strip() for v in valores):
+                    continue
+                nombre = str(valores[0] or "").strip()
+                categoria = str(valores[1] or "").strip()
+                unidad = str(valores[2] or "").strip()
+                try:
+                    if len(nombre) < 2 or len(nombre) > 150:
+                        raise ValueError("Nombre inválido")
+                    if not unidad or len(unidad) > 50 or len(categoria) > 100:
+                        raise ValueError("Categoría o unidad inválida")
+                    if _normalizar(nombre) in nombres or _normalizar(nombre) in nuevos:
+                        raise ValueError("Producto duplicado en catálogo o archivo")
+                    numeros = [float(v) if v is not None and str(v).strip() else 0.0 for v in valores[3:6]]
+                    if any(not __import__("math").isfinite(v) or v < 0 for v in numeros):
+                        raise ValueError("Costos y stock deben ser números no negativos")
+                    if numeros[2] and numeros[2] < numeros[1]:
+                        raise ValueError("Stock máximo menor que el mínimo")
+                    nuevos.add(_normalizar(nombre))
+                    registros.append({"nombre_producto": nombre, "categoria": categoria, "unidad_medida": unidad, "costo_base": numeros[0], "stock_minimo": numeros[1], "stock_maximo": numeros[2]})
+                except (ValueError, TypeError) as exc:
+                    errores.append(f"Fila {numero}: {exc}")
+            libro.close()
+        except Exception:
+            st.error("No se pudo leer el archivo Excel. Comprueba que sea un archivo .xlsx válido.")
+            return
+        st.write(f"Productos listos: **{len(registros)}** · Errores: **{len(errores)}**")
+        if errores:
+            st.error("Corrige los errores antes de importar: " + "; ".join(errores[:15]))
+            return
+        if not registros:
+            st.info("No hay productos nuevos para importar.")
+            return
+        st.dataframe(registros, use_container_width=True, hide_index=True)
+        confirmar = st.checkbox("Confirmo que revisé los productos y quiero crearlos.", key="prod_importar_confirmar")
+        if st.button("Confirmar importación de productos", type="primary", disabled=not confirmar, key="prod_importar_guardar"):
+            creados = 0
+            try:
+                for datos in registros:
+                    registrar_producto(datos, usuario=usuario)
+                    creados += 1
+            except Exception:
+                st.error(f"Se crearon {creados} productos antes de encontrar un error. Revisa el catálogo antes de reintentar; no se duplicarán productos existentes.")
+                return
+            flash("success", f"Se importaron {creados} productos correctamente.")
+            st.rerun()
+
+
 def render_productos() -> None:
     """Renderiza la administración del catálogo para un administrador."""
     usuario = st.session_state.get("user") or {}
@@ -427,6 +650,7 @@ def render_productos() -> None:
         )
 
     st.markdown("---")
+    _importar_productos_excel(usuario, productos)
     st.markdown("**Registrar producto**")
     with st.expander(
         "Datos del nuevo producto",

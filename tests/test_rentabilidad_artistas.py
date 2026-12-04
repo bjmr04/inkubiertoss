@@ -1,6 +1,7 @@
 """Rentabilidad por artista: ventas del día de la presentación vs. día normal."""
 from datetime import date
 from pathlib import Path
+from decimal import Decimal
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -224,46 +225,100 @@ ADMIN = {
 }
 
 
-def _app_rentabilidad(monkeypatch, artistas):
+
+def _app_rentabilidad(monkeypatch, artistas, sin_costos=False):
     import views.rentabilidad as vista
 
-    resumen = {
-        "con_datos": True,
-        "total_registros": 3,
-        "ventas_totales": 230_000,
-        "artistas": artistas,
-    }
-    monkeypatch.setattr(vista, "listar_eventos", lambda **_: [])
-    monkeypatch.setattr(vista, "resumen_rentabilidad", lambda **_: resumen)
+    monkeypatch.setattr(
+        vista,
+        "_ventas_horarias",
+        lambda desde, hasta: [
+            {
+                "fecha_venta": "2026-10-10",
+                "hora": 22,
+                "total_venta": 150000,
+                "cantidad_operaciones": 20,
+            }
+        ],
+    )
+
+    monkeypatch.setattr(
+    vista,
+    "_costos_por_jornada",
+    lambda desde, hasta: (
+        {}
+        if sin_costos
+        else {
+            date(2026, 10, 10): {
+                "Consumo": Decimal("50000"),
+                "Merma": Decimal("30000"),
+            }
+        }
+    ),
+)
+
+    monkeypatch.setattr(
+        vista,
+        "listar_eventos",
+        lambda **_: [
+            {
+                "id_evento": 1,
+                "nombre_artista": "Trío Azul",
+                "fecha_evento": "2026-10-10",
+            }
+        ],
+    )
 
     app = AppTest.from_file(
-        str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30
+        str(Path(__file__).resolve().parents[1] / "app.py"),
+        default_timeout=30,
     )
     app.session_state["logged_in"] = True
     app.session_state["user"] = ADMIN
     app.session_state["page"] = "rentabilidad"
+    app.session_state["rent_todo"] = True
+
     return app.run()
 
 
-def test_vista_muestra_rentabilidad_por_artista(monkeypatch):
-    ventas = VENTAS_NORMALES + [_venta("2026-10-10", 150_000, cantidad=20)]
-    artistas = calcular_rentabilidad_artistas(
-        ventas, PRODUCTOS, [_evento(1, "2026-10-10")], hoy="2026-11-01"
+
+
+def test_vista_muestra_ingresos_y_costos_por_jornada(monkeypatch):
+    app = _app_rentabilidad(monkeypatch, [])
+
+    assert not app.exception
+
+    contenido = "\n".join(
+        str(item.value) for item in app.markdown
     )
-    app = _app_rentabilidad(monkeypatch, artistas)
+
+    assert "Ingresos en jornadas con artistas" in contenido
+
+    assert len(app.dataframe) >= 1
+
+    tabla = app.dataframe[-1].value
+
+    assert len(tabla) == 1
+    assert tabla.iloc[0]["Jornada"] == "2026-10-10"
+    assert tabla.iloc[0]["Artistas"] == "Trío Azul"
+    assert tabla.iloc[0]["Ingresos ($ CLP)"] == "$150.000"
+    assert tabla.iloc[0]["Consumos ($ CLP)"] == "$50.000"
+    assert tabla.iloc[0]["Mermas ($ CLP)"] == "$30.000"
+    assert tabla.iloc[0]["Ventas menos costos registrados ($ CLP)"] == "$70.000"
+
+
+def test_vista_muestra_sin_datos_cuando_faltan_costos(monkeypatch):
+    app = _app_rentabilidad(monkeypatch, [], sin_costos=True)
 
     assert not app.exception
-    contenido = "\n".join(str(item.value) for item in app.markdown)
-    assert "Rentabilidad por artista" in contenido
-    assert "Trío Azul" in contenido
-    assert "10/10/2026" in contenido
-    assert "+$80.000" in contenido  # ganancia del día
-    assert "+$50.000" in contenido  # ganancia vs. día normal
+    assert len(app.dataframe) >= 1
 
+    tabla = app.dataframe[-1].value
 
-def test_vista_pide_migracion_si_falta_la_columna(monkeypatch):
-    artistas = calcular_rentabilidad_artistas([], [], [{"id_evento": 1}])
-    app = _app_rentabilidad(monkeypatch, artistas)
-
-    assert not app.exception
-    assert any("006_add_fecha_evento.sql" in str(aviso.value) for aviso in app.warning)
+    assert tabla.iloc[0]["Ingresos ($ CLP)"] == "$150.000"
+    assert tabla.iloc[0]["Consumos ($ CLP)"] == "Sin datos"
+    assert tabla.iloc[0]["Mermas ($ CLP)"] == "Sin datos"
+    assert (
+        tabla.iloc[0]["Ventas menos costos registrados ($ CLP)"]
+        == "Sin datos"
+    )

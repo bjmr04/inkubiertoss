@@ -57,12 +57,15 @@ def _tabla_preview(filas: List[Dict[str, Any]]) -> str:
             "<tr>"
             f'<td class="is-num">{escape(str(fila.get("registro") or "—"))}</td>'
             f'<td class="is-date">{escape(fmt_fecha(fila.get("fecha")))}</td>'
+            f'<td>{escape(str(fila.get("hora") or "—"))}</td>'
             f'<td><span class="ink-product-name">'
             f'{escape(str(fila.get("producto") or "—"))}</span></td>'
             f'<td>{escape(str(fila.get("area") or "—"))}</td>'
             f'<td>{escape(str(fila.get("tipo") or "—"))}</td>'
             f'<td class="is-num">{escape(fmt_cantidad(cantidad) if cantidad is not None else "—")}</td>'
             f'<td class="is-num">{escape(fmt_clp(costo) if costo is not None else "—")}</td>'
+            f'<td>{escape(str(fila.get("proveedor") or "—"))}</td>'
+            f'<td>{escape(str(fila.get("observacion") or "—"))}</td>'
             f'<td>{escape(str(fila.get("responsable") or "—"))}</td>'
             f"<td>{status_badge(etiqueta, tono)}</td>"
             f'<td class="ink-muted">{escape(str(fila.get("detalle") or "—"))}</td>'
@@ -72,9 +75,9 @@ def _tabla_preview(filas: List[Dict[str, Any]]) -> str:
         '<div class="ink-table-wrap">'
         '<table class="ink-table">'
         "<thead><tr>"
-        "<th class='is-num'>Fila</th><th>Fecha</th><th>Producto</th>"
+        "<th class='is-num'>Fila</th><th>Fecha</th><th>Hora real</th><th>Producto</th>"
         "<th>Área</th><th>Tipo</th><th class='is-num'>Cantidad</th>"
-        "<th class='is-num'>Costo unit.</th><th>Responsable</th>"
+        "<th class='is-num'>Costo unit.</th><th>Proveedor</th><th>Observación</th><th>Responsable</th>"
         "<th>Estado</th><th>Detalle</th>"
         "</tr></thead>"
         f'<tbody>{"".join(cuerpo)}</tbody>'
@@ -343,9 +346,9 @@ def render_importacion_inventario(user: Dict[str, Any]) -> None:
         key=f"imp_inv_upload_{upload_id}",
         max_upload_size=10,
         help=(
-            "Formato .xlsx. Debe incluir las columnas fecha, producto, area, "
-            "cantidad y, opcionalmente, tipo_movimiento, costo_unitario, "
-            "proveedor, documento, observacion y rut_usuario. También se "
+             "Formato .xlsx. Debe incluir las columnas fecha, producto, area, "
+            "cantidad y, opcionalmente, hora, tipo_movimiento, costo_unitario, "
+            "proveedor, observacion y rut_usuario. También se "
             "acepta la hoja «Movimientos_Registrados_App». Tamaño máximo: 10 MB."
         ),
     )

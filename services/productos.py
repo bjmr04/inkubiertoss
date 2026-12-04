@@ -8,6 +8,7 @@ crea movimientos ni stock artificial.
 from __future__ import annotations
 
 import math
+import unicodedata
 from typing import Any, Dict, List, Optional
 
 from core.exceptions import DuplicateError, NotFoundError, ValidationError
@@ -23,6 +24,13 @@ CAMPOS_PRODUCTO = (
     "activo",
 )
 MAX_COSTO_BASE = 99_999_999.99
+
+
+def _clave_categoria(valor: Any) -> str:
+    """Compara categorías ignorando tildes, mayúsculas y espacios repetidos."""
+    texto = " ".join(str(valor or "").split())
+    texto = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in texto if not unicodedata.combining(c)).casefold()
 
 
 class ProductosService:
@@ -49,6 +57,8 @@ class ProductosService:
         """Register new product. Never writes inventory movements."""
         datos = self._normalizar_datos(data, crear=True)
         self._validar_producto(datos)
+        datos["categoria"] = self._categoria_canonica(datos["categoria"])
+        datos["unidad_medida"] = self._unidad_canonica(datos["unidad_medida"])
         if self.repo.existe_nombre(datos["nombre_producto"]):
             raise DuplicateError("Ya existe un producto con ese nombre")
         datos.setdefault("activo", True)
@@ -64,6 +74,10 @@ class ProductosService:
         if not cambios:
             raise ValidationError("No hay cambios para guardar")
 
+        if "categoria" in cambios:
+            cambios["categoria"] = self._categoria_canonica(cambios["categoria"])
+        if "unidad_medida" in cambios:
+            cambios["unidad_medida"] = self._unidad_canonica(cambios["unidad_medida"])
         combinado = {**producto, **cambios}
         self._validar_producto(combinado)
 
@@ -141,6 +155,37 @@ class ProductosService:
             datos.setdefault("activo", True)
 
         return datos
+
+    def _categoria_canonica(self, valor: Any) -> str:
+        """Reutiliza una categoría existente y normaliza nombres nuevos."""
+        texto = " ".join(str(valor or "").split())
+        if not texto:
+            return ""
+        clave = _clave_categoria(texto)
+        for fila in self.repo.get_all():
+            existente = " ".join(str(fila.get("categoria") or "").split())
+            if existente and _clave_categoria(existente) == clave:
+                return existente.title() if existente == existente.lower() else existente
+        return texto.title()
+
+    def _unidad_canonica(self, valor: Any) -> str:
+        """Usa abreviaturas estándar y conserva unidades personalizadas."""
+        texto = " ".join(str(valor or "").split())
+        clave = _clave_categoria(texto)
+        equivalencias = {
+            "unidad": "Unidad", "unidades": "Unidad", "un": "Unidad",
+            "kg": "kg", "kilo": "kg", "kilos": "kg",
+            "kilogramo": "kg", "kilogramos": "kg",
+            "l": "L", "lt": "L", "lts": "L",
+            "litro": "L", "litros": "L",
+        }
+        if clave in equivalencias:
+            return equivalencias[clave]
+        for fila in self.repo.get_all():
+            existente = " ".join(str(fila.get("unidad_medida") or "").split())
+            if existente and _clave_categoria(existente) == clave:
+                return existente
+        return texto.title()
 
     def _numero_no_negativo(self, valor: Any, campo: str) -> float:
         try:

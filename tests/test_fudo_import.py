@@ -5,6 +5,19 @@ import pytest
 from unittest.mock import MagicMock, patch
 from services.fudo_import import FudoImportService
 
+@pytest.fixture(autouse=True)
+def evitar_conexion_supabase(monkeypatch):
+    cliente_falso = MagicMock()
+
+    monkeypatch.setattr(
+        "services.fudo_import.get_supabase_client",
+        lambda: cliente_falso
+    )
+
+    monkeypatch.setattr(
+        "repositories.base.get_supabase_client",
+        lambda: cliente_falso
+    )
 
 class TestFudoImport:
     def test_importador_independiente_de_inventario(self):

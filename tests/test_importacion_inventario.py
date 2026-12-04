@@ -274,8 +274,9 @@ def test_plantilla_tiene_hojas_encabezados_y_catalogos_reales():
 
     catalogo = libro[HOJA_CATALOGOS]
     assert catalogo["A2"].value == "Aceitunas verdes"
-    assert catalogo["B2"].value == "Barra"
-    assert catalogo["C2"].value == "Ana"
+    assert catalogo["B2"].value == 1200
+    assert catalogo["D2"].value == "Barra"
+    assert catalogo["J2"].value == "Ana"
     assert movimientos.llamadas == 0
 
 
@@ -326,7 +327,7 @@ def test_columnas_opcionales_faltantes_se_informan():
 
     assert resultado["validos"] == 1
     texto = " ".join(resultado["advertencias_generales"]).lower()
-    assert "documento" in texto
+    assert "documento" not in texto
     assert "observación" in texto
     assert "tipo de movimiento" in texto
 
@@ -613,7 +614,7 @@ def test_importar_valido_registra_movimiento_real_una_sola_vez():
     assert payload["rut_proveedor"] == "109662062"
     assert payload["fecha_hora_registro"]
     assert "[INK-IMPORT:" in payload["observacion"]
-    assert "Documento: F-123" in payload["observacion"]
+    assert "Documento: F-123" not in payload["observacion"]
     assert "Compra semanal" in payload["observacion"]
 
 

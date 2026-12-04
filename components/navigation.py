@@ -26,6 +26,8 @@ def _nav_button(label: str, page: str, active: bool) -> None:
         width="stretch",
         type="primary" if active else "secondary",
     ):
+        if page == "fudo":
+            st.session_state["gestion_ventas_seccion"] = "inicio"
         st.session_state.page = page
         st.rerun()
 
@@ -82,7 +84,7 @@ def sidebar_navigation() -> None:
             _nav_button("Productos", "productos", active_page == "productos")
             _nav_button("Proveedores", "proveedores", active_page == "proveedores")
             _nav_button("Artistas y eventos", "eventos", active_page == "eventos")
-            _nav_button("Ventas de FUDO", "fudo", active_page == "fudo")
+            _nav_button("Gestión de ventas", "fudo", active_page == "fudo")
             _nav_button("Usuarios", "usuarios", active_page == "usuarios")
 
         st.markdown('<div class="ink-sidebar-spacer"></div>', unsafe_allow_html=True)

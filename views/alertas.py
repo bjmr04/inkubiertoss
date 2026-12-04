@@ -38,7 +38,7 @@ def _tabla_alertas(filas: List[Dict[str, Any]], con_recuperacion: bool = False) 
         cuerpo.append(
             "<tr>"
             f'<td><span class="ink-product-name">'
-            f'{escape(str(fila.get("producto") or "Sin nombre"))}</span></td>'
+            f'{escape(str(fila.get("producto") or fila.get("nombre") or "Sin nombre"))}</span></td>'
             f"<td>{escape(str(fila.get('categoria') or 'Sin categoría'))}</td>"
             f"<td>{escape(str(fila.get('unidad') or '—'))}</td>"
             f'<td class="is-num"><strong>'

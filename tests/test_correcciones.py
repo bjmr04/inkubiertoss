@@ -111,12 +111,19 @@ def _salida():
     return {"id_producto": 1, "id_area": 1, "id_tipo_movimiento": 2, "cantidad": 3}
 
 
-def test_salida_revierte_si_otro_usuario_dejo_stock_negativo():
-    # Antes de insertar hay 5; después de insertar quedó -1 por otra salida.
-    servicio = _servicio_con_stock([5, -1])
-    with pytest.raises(NegativeStockError):
+
+def test_salida_rechazada_por_trigger_si_otro_usuario_agoto_stock():
+    servicio = _servicio_con_stock([5])
+
+    servicio.movimientos_repo.create.side_effect = RuntimeError(
+        "Stock insuficiente: movimiento rechazado por trigger"
+    )
+
+    with pytest.raises(RuntimeError, match="Stock insuficiente"):
         servicio.registrar_salida(_salida())
-    servicio.movimientos_repo.delete.assert_called_once_with("id_hecho_inventario", 77)
+
+    servicio.movimientos_repo.create.assert_called_once()
+    servicio.movimientos_repo.delete.assert_not_called()
 
 
 def test_salida_normal_no_se_revierte():

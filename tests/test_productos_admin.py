@@ -118,7 +118,7 @@ class FakeProductosRepo:
 
 
 def _servicio(productos=None):
-    servicio = ProductosService()
+    servicio = ProductosService.__new__(ProductosService)
     servicio.repo = FakeProductosRepo(productos)
     return servicio
 
@@ -171,7 +171,7 @@ class TestServicioProductos:
 
         assert creado["nombre_producto"] == "Tomate"
         assert creado["categoria"] == "Verduras"
-        assert creado["unidad_medida"] == "KG"
+        assert creado["unidad_medida"] == "kg"
         assert creado["costo_base"] == 1200.0
         assert creado["stock_minimo"] == 5.0
         assert creado["stock_maximo"] == 20.0

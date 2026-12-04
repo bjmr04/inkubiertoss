@@ -116,10 +116,12 @@ class FakeProveedoresRepo:
         return self.update(id_column, id_value, {"activo": False})
 
 
+
 def _servicio(proveedores=None):
-    servicio = ProveedoresService()
+    servicio = ProveedoresService.__new__(ProveedoresService)
     servicio.repo = FakeProveedoresRepo(proveedores)
     return servicio
+
 
 
 class FakeProveedoresService:

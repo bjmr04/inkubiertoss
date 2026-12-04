@@ -128,10 +128,12 @@ class FakeEventosRepo:
         return self.actividad
 
 
+
 def _servicio(eventos=None):
-    servicio = EventosService()
+    servicio = EventosService.__new__(EventosService)
     servicio.repo = FakeEventosRepo(eventos)
     return servicio
+
 
 
 class FakeEventosService:

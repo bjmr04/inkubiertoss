@@ -7,6 +7,12 @@ from unittest.mock import MagicMock, patch
 from services.inventario import InventarioService
 from core.exceptions import ValidationError, AuthorizationError
 
+@pytest.fixture(autouse=True)
+def evitar_conexiones_supabase(monkeypatch):
+    monkeypatch.setattr(
+        "repositories.base.get_supabase_client",
+        lambda: MagicMock()
+    )
 
 class TestInventarioStock:
     @patch('services.inventario.MovimientosRepository')

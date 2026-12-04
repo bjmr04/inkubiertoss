@@ -38,14 +38,15 @@ MAPEO = {
     "Total": "total_venta",
     "Cantidad": "cantidad_total",
     "Producto": "producto_identificado",
+    "ID Venta": "referencia_venta",
 }
 
 CSV_VALIDO = (
-    "Fecha,Total,Cantidad,Producto\n"
-    "10-01-2026,5.000,2,Pisco Sour\n"
-    "fecha-invalida,3000,1,Producto malo\n"
-    "10-01-2026,5.000,2,Pisco Sour\n"
-    "11-01-2026,2500,1,Cerveza\n"
+    "Fecha,Total,Cantidad,Producto,ID Venta\n"
+    "10-01-2026,5.000,2,Pisco Sour,V001\n"
+    "fecha-invalida,3000,1,Producto malo,V002\n"
+    "10-01-2026,5.000,2,Pisco Sour,V001\n"
+    "11-01-2026,2500,1,Cerveza,V003\n"
 ).encode("utf-8")
 
 
@@ -78,9 +79,18 @@ class FakeVentasRepo:
 
 @pytest.fixture
 def servicio(monkeypatch):
+    cliente_falso = MagicMock()
+
     monkeypatch.setattr(
-        "services.fudo_import.get_supabase_client", lambda: MagicMock()
+        "services.fudo_import.get_supabase_client",
+        lambda: cliente_falso
     )
+
+    monkeypatch.setattr(
+        "repositories.base.get_supabase_client",
+        lambda: cliente_falso
+    )
+
     return FudoImportService()
 
 
@@ -92,33 +102,39 @@ def _df():
                 "Total": "5.000",
                 "Cantidad": "2",
                 "Producto": "Pisco Sour",
+                "ID Venta": "V001",
             },
             {
                 "Fecha": "fecha-invalida",
                 "Total": "3000",
                 "Cantidad": "1",
                 "Producto": "Producto malo",
+                "ID Venta": "V002",
             },
             {
                 "Fecha": "10-01-2026",
                 "Total": "5000",
                 "Cantidad": "2",
                 "Producto": "Pisco Sour",
+                "ID Venta": "V001",
             },
             {
                 "Fecha": "11-01-2026",
                 "Total": "2500",
-                "Cantidad": "",
+                "Cantidad": "1",
                 "Producto": "Cerveza",
+                "ID Venta": "V003",
             },
             {
                 "Fecha": None,
                 "Total": None,
                 "Cantidad": None,
                 "Producto": None,
+                "ID Venta": None,
             },
         ]
     )
+
 
 
 def test_analisis_clasifica_validos_errores_duplicados_y_vacios(servicio):
@@ -130,7 +146,7 @@ def test_analisis_clasifica_validos_errores_duplicados_y_vacios(servicio):
     assert resultado["con_error"] == 1
     assert resultado["duplicados"] == 1
     assert resultado["importables"] == 2
-    assert resultado["advertencias"] == 1
+    assert resultado["advertencias"] == 0
     assert any("fecha" in error["detalle"].lower() for error in resultado["errores"])
     assert any(
         "mismos datos" in error["detalle"].lower()
@@ -171,12 +187,14 @@ def test_hashes_son_deterministas_y_detectan_duplicados(servicio):
     df = pd.DataFrame(
         [
             {
+                "ID Venta": "V001",
                 "Fecha": "10-01-2026",
                 "Total": "1000",
                 "Cantidad": "1",
                 "Producto": "A",
             },
             {
+                "ID Venta": "V001",
                 "Fecha": "10-01-2026",
                 "Total": "1000",
                 "Cantidad": "1",
@@ -198,7 +216,7 @@ def test_lectura_real_de_csv_y_excel(tmp_path, servicio):
     hojas = servicio.hojas(str(csv_path))
     assert hojas == ["csv"]
     df = servicio.leer_hoja(str(csv_path))
-    assert list(df.columns) == ["Fecha", "Total", "Cantidad", "Producto"]
+    assert list(df.columns) == ["Fecha", "Total", "Cantidad", "Producto", "ID Venta"]
 
     excel_path = tmp_path / "ventas.xlsx"
     pd.DataFrame(
@@ -332,32 +350,43 @@ def test_importacion_detecta_duplicados_ya_guardados(monkeypatch, servicio):
     assert len(repo.registros) == 2
 
 
-def test_importacion_sin_cantidad_advierte_y_no_costea(monkeypatch, servicio):
+
+def test_importacion_sin_cantidad_es_rechazada(monkeypatch, servicio):
     repo = FakeVentasRepo()
     servicio.ventas_repo = repo
-    monkeypatch.setattr("data.fudo.FudoImportService", lambda: servicio)
-    monkeypatch.setattr("data.fudo.VentasFudoRepository", lambda: repo)
+
+    monkeypatch.setattr(
+        "data.fudo.FudoImportService", lambda: servicio
+    )
+    monkeypatch.setattr(
+        "data.fudo.VentasFudoRepository", lambda: repo
+    )
 
     contenido = (
-        "Fecha,Total,Producto\n"
-        "10-01-2026,5000,Pisco Sour\n"
+        "Fecha,Total,Producto,ID Venta\n"
+        "10-01-2026,5000,Pisco Sour,V001\n"
     ).encode("utf-8")
+
     mapeo = {
         "Fecha": "fecha_venta",
         "Total": "total_venta",
         "Producto": "producto_identificado",
+        "ID Venta": "referencia_venta",
     }
-    resultado = importar_ventas(
-        contenido,
-        "sin_cantidad.csv",
-        hoja="csv",
-        mapeo=mapeo,
-        confirmado=True,
-        usuario=ADMIN,
-    )
-    assert resultado["importados"] == 1
-    assert resultado["advertencias_generales"]
-    assert repo.registros[0]["cantidad_total"] is None
+
+    with pytest.raises(ErrorDatos) as error:
+        importar_ventas(
+            contenido,
+            "sin_cantidad.csv",
+            hoja="csv",
+            mapeo=mapeo,
+            confirmado=True,
+            usuario=ADMIN,
+        )
+
+    assert "Cantidad vendida" in str(error.value)
+    assert repo.registros == []
+
 
 
 def test_permisos_de_operario_en_capa_de_datos():

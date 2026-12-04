@@ -98,10 +98,12 @@ class FakeRepo:
         return dict(data)
 
 
+
 def _servicio(usuarios=None):
-    servicio = UsuariosService()
+    servicio = UsuariosService.__new__(UsuariosService)
     servicio.repo = FakeRepo(usuarios)
     return servicio
+
 
 
 class TestRegistroSeguro:
