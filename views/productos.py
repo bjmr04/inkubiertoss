@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 
 import streamlit as st
 
-from core.exceptions import AuthorizationError
+from core.exceptions import AuthorizationError, ValidationError
 from data.errors import ErrorDatos
 from data.permisos import ADMINISTRADOR
 from data.productos import (
@@ -26,6 +26,7 @@ from data.productos import (
     modificar_producto,
     registrar_producto,
 )
+from services.productos import validar_clasificacion_producto
 from ui.feedback import boton_reintentar, cargando, mostrar_error, mostrar_vacio
 from ui.format import fmt_cantidad, fmt_clp
 from ui.layout import metric_grid, page_header, status_badge
@@ -218,15 +219,16 @@ def _formulario_producto(
             )
             existentes = _categorias(listar_productos_admin(usuario=usuario))
             anterior = str(producto.get("categoria") or "").strip() if producto else ""
-            opciones = ["Sin categoría"] + existentes + ["+ Crear nueva categoría"]
+            opciones = existentes + ["+ Crear nueva categoría"]
             valor_inicial = next(
                 (op for op in existentes if _normalizar(op) == _normalizar(anterior)),
-                "Sin categoría" if not anterior else "+ Crear nueva categoría",
+                "+ Crear nueva categoría" if anterior else None,
             )
             seleccion = st.selectbox(
                 "Categoría",
                 opciones,
-                index=opciones.index(valor_inicial),
+                index=opciones.index(valor_inicial) if valor_inicial else None,
+                placeholder="Selecciona o crea una categoría",
                 key=f"{clave}_categoria_opcion",
                 help="Selecciona una existente para evitar categorías duplicadas.",
             )
@@ -238,18 +240,19 @@ def _formulario_producto(
                     key=f"{clave}_categoria_nueva",
                 )
             else:
-                categoria = "" if seleccion == "Sin categoría" else seleccion
+                categoria = seleccion or ""
             unidades = _unidades(listar_productos_admin(usuario=usuario))
             unidad_anterior = str(producto.get("unidad_medida") or "").strip() if producto else ""
             opciones_unidad = unidades + ["+ Crear nueva unidad"]
             unidad_inicial = next(
                 (op for op in unidades if _normalizar(op) == _normalizar(unidad_anterior)),
-                "+ Crear nueva unidad" if unidad_anterior else "Unidad",
+                "+ Crear nueva unidad" if unidad_anterior else None,
             )
             seleccion_unidad = st.selectbox(
                 "Unidad de medida",
                 opciones_unidad,
-                index=opciones_unidad.index(unidad_inicial),
+                index=opciones_unidad.index(unidad_inicial) if unidad_inicial else None,
+                placeholder="Selecciona o crea una unidad",
                 key=f"{clave}_unidad_opcion",
                 help="Selecciona una unidad existente o crea una nueva. No se convierten cantidades automáticamente.",
             )
@@ -261,7 +264,7 @@ def _formulario_producto(
                     key=f"{clave}_unidad_nueva",
                 )
             else:
-                unidad = seleccion_unidad
+                unidad = seleccion_unidad or ""
         with col_derecha:
             costo = st.number_input(
                 "Costo base (CLP)",
@@ -304,6 +307,12 @@ def _formulario_producto(
         )
 
     if not enviado:
+        return
+
+    try:
+        validar_clasificacion_producto(categoria, unidad)
+    except ValidationError as exc:
+        st.error(str(exc))
         return
 
     datos = {
@@ -437,7 +446,7 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     # Nombres definidos: las validaciones entre hojas funcionan en Excel.
     if categorias:
         libro.defined_names.add(DefinedName("CategoriasProducto", attr_text=f"'Catálogos'!$A$2:$A${len(categorias)+1}"))
-        validacion = DataValidation(type="list", formula1="CategoriasProducto", allow_blank=True)
+        validacion = DataValidation(type="list", formula1="CategoriasProducto", allow_blank=False)
         validacion.error = "Selecciona una categoría de la lista."
         validacion.errorTitle = "Categoría no válida"
         validacion.showErrorMessage = True
@@ -470,7 +479,7 @@ def _plantilla_productos(existentes: List[Dict[str, Any]]) -> bytes:
     instrucciones.append(["Campo", "Instrucción"])
     filas = [
         ("Nombre del producto", "Obligatorio. Escribe un nombre nuevo, no repetido en el catálogo."),
-        ("Categoría", "Selecciona una categoría del desplegable. Las opciones están en la hoja Catálogos."),
+        ("Categoría", "Obligatoria. Selecciona una categoría del desplegable. Las opciones están en la hoja Catálogos."),
         ("Unidad de medida", "Selecciona una unidad del desplegable. Las opciones están en la hoja Catálogos."),
         ("Costo base (CLP)", "Costo por unidad en pesos chilenos. Usa un número igual o mayor que cero."),
         ("Stock mínimo", "Umbral para alertas. Puede ser cero."),
@@ -528,8 +537,7 @@ def _importar_productos_excel(usuario: Dict[str, Any], existentes: List[Dict[str
                 try:
                     if len(nombre) < 2 or len(nombre) > 150:
                         raise ValueError("Nombre inválido")
-                    if not unidad or len(unidad) > 50 or len(categoria) > 100:
-                        raise ValueError("Categoría o unidad inválida")
+                    validar_clasificacion_producto(categoria, unidad)
                     if _normalizar(nombre) in nombres or _normalizar(nombre) in nuevos:
                         raise ValueError("Producto duplicado en catálogo o archivo")
                     numeros = [float(v) if v is not None and str(v).strip() else 0.0 for v in valores[3:6]]
@@ -539,7 +547,7 @@ def _importar_productos_excel(usuario: Dict[str, Any], existentes: List[Dict[str
                         raise ValueError("Stock máximo menor que el mínimo")
                     nuevos.add(_normalizar(nombre))
                     registros.append({"nombre_producto": nombre, "categoria": categoria, "unidad_medida": unidad, "costo_base": numeros[0], "stock_minimo": numeros[1], "stock_maximo": numeros[2]})
-                except (ValueError, TypeError) as exc:
+                except (ValidationError, ValueError, TypeError) as exc:
                     errores.append(f"Fila {numero}: {exc}")
             libro.close()
         except Exception:
