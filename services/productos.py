@@ -33,6 +33,19 @@ def _clave_categoria(valor: Any) -> str:
     return "".join(c for c in texto if not unicodedata.combining(c)).casefold()
 
 
+def validar_clasificacion_producto(categoria: Any, unidad: Any) -> None:
+    categoria = str(categoria or "").strip()
+    unidad = str(unidad or "").strip()
+    if _clave_categoria(categoria) in {"", "sin categoria"}:
+        raise ValidationError("La categoría del producto es obligatoria")
+    if len(categoria) > 100:
+        raise ValidationError("La categoría no puede exceder 100 caracteres")
+    if _clave_categoria(unidad) in {"", "sin unidad", "sin unidad de medida"}:
+        raise ValidationError("La unidad de medida es requerida")
+    if len(unidad) > 50:
+        raise ValidationError("La unidad de medida no puede exceder 50 caracteres")
+
+
 class ProductosService:
     def __init__(self):
         self.repo = ProductosRepository()
@@ -203,15 +216,7 @@ class ProductosService:
             raise ValidationError("El nombre del producto es requerido")
         self._validar_nombre(nombre)
 
-        categoria = str(data.get("categoria") or "").strip()
-        if len(categoria) > 100:
-            raise ValidationError("La categoría no puede exceder 100 caracteres")
-
-        unidad = str(data.get("unidad_medida") or "").strip()
-        if not unidad:
-            raise ValidationError("La unidad de medida es requerida")
-        if len(unidad) > 50:
-            raise ValidationError("La unidad de medida no puede exceder 50 caracteres")
+        validar_clasificacion_producto(data.get("categoria"), data.get("unidad_medida"))
 
         costo = self._numero_no_negativo(data.get("costo_base", 0), "costo_base")
         if costo > MAX_COSTO_BASE:
