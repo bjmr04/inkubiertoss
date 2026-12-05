@@ -171,7 +171,7 @@ class TestServicioProductos:
 
         assert creado["nombre_producto"] == "Tomate"
         assert creado["categoria"] == "Verduras"
-        assert creado["unidad_medida"] == "KG"
+        assert creado["unidad_medida"] == "kg"
         assert creado["costo_base"] == 1200.0
         assert creado["stock_minimo"] == 5.0
         assert creado["stock_maximo"] == 20.0
@@ -184,6 +184,9 @@ class TestServicioProductos:
             ({"nombre_producto": ""}, "nombre"),
             ({"nombre_producto": "A"}, "al menos 2"),
             ({"unidad_medida": ""}, "unidad"),
+            ({"unidad_medida": "Sin unidad"}, "unidad"),
+            ({"categoria": "  "}, "categoría"),
+            ({"categoria": "Sin categoría"}, "categoría"),
             ({"costo_base": -1}, "negativo"),
             ({"stock_minimo": -1}, "negativo"),
             ({"stock_maximo": -1}, "negativo"),
@@ -195,6 +198,7 @@ class TestServicioProductos:
         servicio = _servicio()
         datos = {
             "nombre_producto": "Tomate",
+            "categoria": "Verduras",
             "unidad_medida": "KG",
             "costo_base": 1000,
             "stock_minimo": 1,
@@ -212,7 +216,7 @@ class TestServicioProductos:
 
         with pytest.raises(DuplicateError):
             servicio.registrar_producto(
-                {"nombre_producto": "tomate", "unidad_medida": "KG"}
+                {"nombre_producto": "tomate", "categoria": "Verduras", "unidad_medida": "KG"}
             )
 
     def test_modificar_solo_el_nombre_conserva_stock(self):
